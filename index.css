@@ -296,3 +296,44 @@ body.lp-open .gs-bg { opacity: 0; transform: scale(0.96) translateY(-10px); }
   .lp, .lp.is-open { transform: none; }
   .lp-close:active { transform: none; }
 }
+
+.booting .gs, .booting .gs-bg { visibility: hidden; }
+
+.home { display: none; }
+body.signed-in .gs,
+body.signed-in .gs-bg,
+body.signed-in .lp { display: none; }
+body.signed-in .home {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: max(20px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) 0 var(--gutter);
+}
+.home-who {
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.home-out {
+  flex: none;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  font-family: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  background: #252928;
+  color: var(--white-2);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+.home-out:disabled { opacity: 0.6; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .home-out:hover { background: #2d3231; color: #fff; }
+}
