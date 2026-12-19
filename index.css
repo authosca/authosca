@@ -399,7 +399,7 @@ body.signed-in .app { display: block; }
 }
 .card-id { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; }
 .card-text { min-width: 0; line-height: 1.25; }
-.card-name { font-size: 1.0625rem; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-name { font-family: var(--serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; color: #f4f3f1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-no { margin-top: 1px; font-size: 0.875rem; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--white-3); white-space: nowrap; }
 .qr { position: absolute; z-index: 1; right: 5.6%; bottom: 9.8%; width: 30%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #fff; }
 .qr[hidden] { display: none; }
