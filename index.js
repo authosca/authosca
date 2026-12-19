@@ -13,6 +13,12 @@
 
   const body = document.body;
   const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
 
   const legal = { terms: '/terms', certificates: '/certificates', policies: '/policies' };
   if (legal[location.hash.slice(1)]) location.replace(legal[location.hash.slice(1)]);
@@ -21,6 +27,7 @@
   const logoutBtn = $('logoutBtn');
 
   let user = null;
+  let timer = null;
 
   const displayName = () => {
     const m = user.user_metadata || {};
@@ -34,17 +41,108 @@
     const h = new Date().getHours();
     return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
   };
+  const since = (iso) => (iso ? new Date(iso) : new Date()).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+
+  async function call(action, extra) {
+    if (!sb) return { error: 'offline' };
+    const { data, error } = await sb.functions.invoke('authosca', { body: { action, ...extra } });
+    if (error) return { error: error.message };
+    return data || {};
+  }
+
+  function renderRequests(list) {
+    const ul = $('reqList');
+    ul.replaceChildren();
+    $('reqs').hidden = list.length === 0;
+    $('bell').classList.toggle('has', list.length > 0);
+
+    list.forEach((r) => {
+      const li = el('li', 'req');
+      li.appendChild(el('div', 'req-app', r.app_name));
+      li.appendChild(el('div', 'req-meta', 'From ' + ([r.origin, r.ip].filter(Boolean).join(' · ') || 'unknown location')));
+
+      const boxes = [];
+      const scopes = el('div', 'req-scopes');
+      r.scopes.forEach((s) => {
+        const label = el('label', 'scope');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = true;
+        cb.value = s;
+        boxes.push(cb);
+        label.append(cb, document.createTextNode(s));
+        scopes.appendChild(label);
+      });
+      li.appendChild(scopes);
+
+      const row = el('div', 'panel-actions');
+      const yes = el('button', 'btn btn-dark sm', 'Yes');
+      const no = el('button', 'btn btn-dark sm', 'No');
+      yes.type = 'button';
+      no.type = 'button';
+      const answer = async (approve) => {
+        yes.disabled = true;
+        no.disabled = true;
+        await call('respond', { request_id: r.id, approve, scopes: boxes.filter((b) => b.checked).map((b) => b.value) });
+        loadRequests();
+      };
+      yes.addEventListener('click', () => answer(true));
+      no.addEventListener('click', () => answer(false));
+      row.append(yes, no);
+      li.appendChild(row);
+      ul.appendChild(li);
+    });
+  }
+
+  async function loadRequests() {
+    if (!user) return;
+    const uid = user.id;
+    const d = await call('pending');
+    if (!user || user.id !== uid || d.error) return;
+    renderRequests(d.requests || []);
+  }
+
+  async function loadCard(rotate) {
+    if (!user) return;
+    const uid = user.id;
+    const d = await call(rotate ? 'rotate' : 'card');
+    if (!user || user.id !== uid) return;
+    if (d.error) {
+      $('cardStatus').textContent = 'Offline';
+      $('cardChip').classList.add('off');
+      return;
+    }
+    const active = d.status === 'active';
+    $('cardId').textContent = d.card_id;
+    $('cardSince').textContent = since(d.created_at);
+    $('cardStatus').textContent = active ? 'Active' : 'Disabled';
+    $('cardChip').classList.toggle('off', !active);
+    if (d.secret) {
+      $('secretVal').textContent = d.secret;
+      $('secretBox').hidden = false;
+    }
+    loadRequests();
+  }
+
+  function startPolling() {
+    stopPolling();
+    timer = setInterval(() => { if (!document.hidden) loadRequests(); }, 5000);
+  }
+  function stopPolling() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
 
   function render() {
     const name = displayName();
-    const created = user.created_at ? new Date(user.created_at) : new Date();
-    const hex = user.id.replace(/-/g, '').slice(0, 8).toUpperCase();
 
     $('greet').textContent = greeting();
     $('hdName').textContent = name;
     $('cardName').textContent = name;
-    $('cardId').textContent = `AC-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
-    $('cardSince').textContent = created.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    $('cardId').textContent = '—';
+    $('cardSince').textContent = since(user.created_at);
+    $('cardStatus').textContent = 'Checking';
+    $('cardChip').classList.remove('off');
 
     const av = $('avatar');
     const meta = user.user_metadata || {};
@@ -67,11 +165,20 @@
     if (session) {
       const isNew = !user || user.id !== session.user.id;
       user = session.user;
-      if (isNew) { render(); window.scrollTo(0, 0); }
+      if (isNew) {
+        render();
+        window.scrollTo(0, 0);
+        loadCard(false);
+        startPolling();
+      }
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     } else {
       user = null;
+      stopPolling();
+      $('secretBox').hidden = true;
+      $('secretVal').textContent = '';
+      renderRequests([]);
       body.classList.remove('signed-in');
       providerBtns.forEach((b) => { b.disabled = false; });
     }
@@ -89,6 +196,19 @@
       if (error) providerBtns.forEach((x) => { x.disabled = false; });
     })
   );
+
+  $('bell').addEventListener('click', loadRequests);
+
+  $('copySecret').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('secretVal').textContent); } catch (_) {}
+  });
+  $('hideSecret').addEventListener('click', () => {
+    $('secretBox').hidden = true;
+    $('secretVal').textContent = '';
+  });
+  $('rotateBtn').addEventListener('click', () => {
+    if (confirm('Create a new secret? The old one stops working immediately.')) loadCard(true);
+  });
 
   logoutBtn.addEventListener('click', async () => {
     logoutBtn.disabled = true;
