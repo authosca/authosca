@@ -451,7 +451,7 @@ body.signed-in .app { display: block; }
   pointer-events: none;
   transition: opacity 0.4s ease, visibility 0s linear 0.4s;
 }
-.splash img { width: clamp(72px, 22vw, 96px); height: auto; }
+.splash img { width: clamp(120px, 38vw, 176px); height: auto; }
 html.splash-on .splash {
   opacity: 1;
   visibility: visible;
