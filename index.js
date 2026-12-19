@@ -29,6 +29,16 @@
   let user = null;
   let timer = null;
 
+  // ---- splash ----
+  const root = document.documentElement;
+  const splash = $('splash');
+  const MIN_SPLASH = 400;   // avoid a flash when everything is instant
+  const MAX_SPLASH = 6000;  // never get stuck
+  const showSplash = () => { splash.style.transition = ''; root.classList.add('splash-on'); };
+  const hideSplash = () => root.classList.remove('splash-on');            // fades out
+  const hideSplashNow = () => { splash.style.transition = 'none'; root.classList.remove('splash-on'); }; // auth page: no fade
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
   const displayName = () => {
     const m = user.user_metadata || {};
     return m.full_name || m.name || m.user_name || (user.email || '').split('@')[0] || 'Friend';
@@ -141,7 +151,7 @@
     }
     const active = d.status === 'active';
     showQr(active ? d.card_id : null);
-    loadRequests();
+    await loadRequests();
   }
 
   function startPolling() {
@@ -167,15 +177,18 @@
     const fallback = () => { av.replaceChildren(); av.textContent = initials(name); };
     av.replaceChildren();
     if (typeof url === 'string' && /^https:\/\//i.test(url)) {
-      const img = new Image();
-      img.alt = '';
-      img.referrerPolicy = 'no-referrer';
-      img.onerror = fallback;
-      img.src = url;
-      av.appendChild(img);
-    } else {
-      fallback();
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.onload = resolve;
+        img.onerror = () => { fallback(); resolve(); };
+        img.src = url;
+        av.appendChild(img);
+      });
     }
+    fallback();
+    return Promise.resolve();
   }
 
   function apply(session) {
@@ -183,9 +196,20 @@
       const isNew = !user || user.id !== session.user.id;
       user = session.user;
       if (isNew) {
-        render();
+        showSplash();
+        const avatarReady = render();
         window.scrollTo(0, 0);
-        loadCard();
+        const uid = user.id;
+        // Hold the splash until the card, requests, avatar and fonts are in (or MAX_SPLASH passes)
+        Promise.race([
+          Promise.all([
+            loadCard().catch(() => {}),
+            avatarReady,
+            document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : null,
+            wait(MIN_SPLASH),
+          ]),
+          wait(MAX_SPLASH),
+        ]).then(() => { if (user && user.id === uid) hideSplash(); });
         startPolling();
       }
       body.classList.add('signed-in');
@@ -194,6 +218,7 @@
       user = null;
       stopPolling();
       renderRequests([]);
+      hideSplashNow();
       body.classList.remove('signed-in');
       providerBtns.forEach((b) => { b.disabled = false; });
     }

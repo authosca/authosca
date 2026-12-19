@@ -434,3 +434,30 @@ body.signed-in .app { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .icon-btn:active, .btn-dark:active { transform: none; }
 }
+
+
+/* ==========================================================
+   Splash (signed-in home only): same bg, centered logo, fades out
+   ========================================================== */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+}
+.splash img { width: clamp(72px, 22vw, 96px); height: auto; }
+html.splash-on .splash {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash { transition-duration: 0.2s, 0s; transition-delay: 0s, 0.2s; }
+}

@@ -13,6 +13,7 @@
   <meta property="og:image" content="resource/brand/Cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="resource/brand/Cover.png">
+  <link rel="preload" as="image" href="resource/brand/trans/Authosca.png">
   <link rel="icon" type="image/png" href="resource/brand/trans/Authosca.png">
   <link rel="apple-touch-icon" href="resource/brand/trans/Authosca.png">
 
@@ -21,8 +22,21 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
+  <script>
+    // Show the splash from first paint only when a session is likely (stored token or OAuth return).
+    // index.js confirms the real state and hides it right away if wrong.
+    try {
+      var q = location.search, hs = location.hash;
+      if (localStorage.getItem('sb-nxmrdvivltobtdfanojc-auth-token') || /[?&]code=/.test(q) || /access_token=/.test(hs))
+        document.documentElement.classList.add('splash-on');
+    } catch (e) {}
+  </script>
 </head>
 <body class="booting">
+
+  <div class="splash" id="splash" aria-hidden="true">
+    <img src="resource/brand/trans/Authosca.png" alt="" width="96" height="96" decoding="async">
+  </div>
 
   <div class="gs-bg" aria-hidden="true"></div>
 
