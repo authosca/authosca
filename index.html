@@ -81,9 +81,10 @@
             </span>
             <div class="card-text">
               <div class="card-name" id="cardName"></div>
-              <div class="card-no" id="cardId"></div>
+              <p class="card-bio">Use this card to authenticate to apps</p>
             </div>
           </div>
+          <div class="card-qr" id="cardQr" role="img" aria-label="Your card ID as a QR code" hidden></div>
         </div>
         <section class="panel" id="reqs" hidden>
           <p class="panel-title">Sign-in requests</p>
@@ -98,6 +99,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
   <script src="index.js" defer></script>
 </body>
 </html>

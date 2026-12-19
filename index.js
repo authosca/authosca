@@ -101,17 +101,46 @@
     renderRequests(d.requests || []);
   }
 
+  function showQr(text) {
+    const box = $('cardQr');
+    box.replaceChildren();
+    box.hidden = true;
+    if (!text || typeof window.qrcode !== 'function') return;
+    try {
+      const qr = window.qrcode(0, 'L');
+      qr.addData(text, 'Alphanumeric');
+      qr.make();
+      const n = qr.getModuleCount();
+      const q = 3; // quiet zone, in modules
+      let d = '';
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++)
+          if (qr.isDark(r, c)) d += 'M' + (c + q) + ' ' + (r + q) + 'h1v1h-1z';
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + (n + q * 2) + ' ' + (n + q * 2));
+      svg.setAttribute('shape-rendering', 'crispEdges');
+      svg.setAttribute('aria-hidden', 'true');
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('fill', '#121514');
+      svg.appendChild(p);
+      box.appendChild(svg);
+      box.hidden = false;
+    } catch (_) {}
+  }
+
   async function loadCard() {
     if (!user) return;
     const uid = user.id;
     const d = await call('card');
     if (!user || user.id !== uid) return;
     if (d.error) {
-      $('cardId').textContent = 'Offline';
+      showQr(null);
       return;
     }
     const active = d.status === 'active';
-    $('cardId').textContent = active ? d.card_id : 'Disabled';
+    showQr(active ? d.card_id : null);
     loadRequests();
   }
 
@@ -130,7 +159,7 @@
     $('greet').textContent = greeting();
     $('hdName').textContent = name;
     $('cardName').textContent = name;
-    $('cardId').textContent = '—';
+    showQr(null);
 
     const av = $('avatar');
     const meta = user.user_metadata || {};
