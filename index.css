@@ -232,33 +232,6 @@ h1 {
   .text-link:hover, .gs-legal a:hover { color: #fff; }
 }
 
-.gs, .gs-bg {
-  transition: opacity 0.38s var(--ease-out), transform 0.5s var(--ease-out);
-}
-body.lp-open .gs,
-body.lp-open .gs-bg { opacity: 0; transform: scale(0.96) translateY(-10px); }
-
-.lp {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  background: var(--bg);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(18px) scale(1.012);
-  transition: opacity 0.42s var(--ease-out), transform 0.55s var(--ease-out), visibility 0s linear 0.55s;
-}
-.lp[hidden] { display: block; }
-.lp.is-open {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition: opacity 0.42s var(--ease-out) 0.08s, transform 0.55s var(--ease-out) 0.08s, visibility 0s;
-}
-.lp.no-anim, body.no-anim .gs, body.no-anim .gs-bg { transition: none !important; }
-
 .lp-body { min-height: 100%; padding: 88px var(--gutter) 40px; }
 
 .lp-close {
@@ -292,8 +265,6 @@ body.lp-open .gs-bg { opacity: 0; transform: scale(0.96) translateY(-10px); }
     to   { opacity: 1; }
   }
   .btn:active { transform: none; }
-  body.lp-open .gs, body.lp-open .gs-bg { transform: none; }
-  .lp, .lp.is-open { transform: none; }
   .lp-close:active { transform: none; }
 }
 
@@ -301,8 +272,7 @@ body.lp-open .gs-bg { opacity: 0; transform: scale(0.96) translateY(-10px); }
 
 .home { display: none; }
 body.signed-in .gs,
-body.signed-in .gs-bg,
-body.signed-in .lp { display: none; }
+body.signed-in .gs-bg { display: none; }
 body.signed-in .home {
   position: fixed;
   inset: 0;
