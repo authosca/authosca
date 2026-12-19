@@ -84,22 +84,11 @@
               <div class="card-no" id="cardId"></div>
             </div>
           </div>
-          <div class="qr" id="qrBox" hidden><canvas id="qrCanvas" aria-label="Card QR code"></canvas></div>
         </div>
-        <section class="panel" id="secretBox" hidden>
-          <p class="panel-title">Your card secret</p>
-          <p class="panel-note">Shown once. Save it now, it can't be viewed again.</p>
-          <code class="secret" id="secretVal"></code>
-          <div class="panel-actions">
-            <button class="btn btn-dark sm" id="copySecret" type="button">Copy</button>
-            <button class="btn btn-dark sm" id="hideSecret" type="button">I saved it</button>
-          </div>
-        </section>
         <section class="panel" id="reqs" hidden>
           <p class="panel-title">Sign-in requests</p>
           <ul class="req-list" id="reqList"></ul>
         </section>
-        <button class="btn btn-dark logout" id="rotateBtn" type="button">New secret</button>
         <button class="btn btn-dark logout" id="logoutBtn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
           Log out
@@ -109,7 +98,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
   <script src="index.js" defer></script>
 </body>
 </html>

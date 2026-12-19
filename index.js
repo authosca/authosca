@@ -101,52 +101,18 @@
     renderRequests(d.requests || []);
   }
 
-  async function loadCard(rotate) {
+  async function loadCard() {
     if (!user) return;
     const uid = user.id;
-    const d = await call(rotate ? 'rotate' : 'card');
+    const d = await call('card');
     if (!user || user.id !== uid) return;
     if (d.error) {
       $('cardId').textContent = 'Offline';
       return;
     }
-    $('cardId').textContent = d.status === 'active' ? d.card_id : 'Disabled';
-    if (d.secret) {
-      $('secretVal').textContent = d.secret;
-      $('secretBox').hidden = false;
-      drawQr(`${d.card_id}:${d.secret}`);
-    }
+    const active = d.status === 'active';
+    $('cardId').textContent = active ? d.card_id : 'Disabled';
     loadRequests();
-  }
-
-  function drawQr(text) {
-    if (!window.qrcode) return;
-    const qr = window.qrcode(0, 'M');
-    qr.addData(text);
-    qr.make();
-    const n = qr.getModuleCount();
-    const margin = 4;
-    const scale = 8;
-    const size = (n + margin * 2) * scale;
-    const c = $('qrCanvas');
-    c.width = size;
-    c.height = size;
-    const g = c.getContext('2d');
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, size, size);
-    g.fillStyle = '#000';
-    for (let r = 0; r < n; r++) {
-      for (let k = 0; k < n; k++) {
-        if (qr.isDark(r, k)) g.fillRect((k + margin) * scale, (r + margin) * scale, scale, scale);
-      }
-    }
-    $('qrBox').hidden = false;
-  }
-
-  function clearQr() {
-    $('qrBox').hidden = true;
-    const c = $('qrCanvas');
-    c.getContext('2d').clearRect(0, 0, c.width, c.height);
   }
 
   function startPolling() {
@@ -165,7 +131,6 @@
     $('hdName').textContent = name;
     $('cardName').textContent = name;
     $('cardId').textContent = '—';
-    clearQr();
 
     const av = $('avatar');
     const meta = user.user_metadata || {};
@@ -191,7 +156,7 @@
       if (isNew) {
         render();
         window.scrollTo(0, 0);
-        loadCard(false);
+        loadCard();
         startPolling();
       }
       body.classList.add('signed-in');
@@ -199,9 +164,6 @@
     } else {
       user = null;
       stopPolling();
-      $('secretBox').hidden = true;
-      $('secretVal').textContent = '';
-      clearQr();
       renderRequests([]);
       body.classList.remove('signed-in');
       providerBtns.forEach((b) => { b.disabled = false; });
@@ -222,17 +184,6 @@
   );
 
   $('bell').addEventListener('click', loadRequests);
-
-  $('copySecret').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('secretVal').textContent); } catch (_) {}
-  });
-  $('hideSecret').addEventListener('click', () => {
-    $('secretBox').hidden = true;
-    $('secretVal').textContent = '';
-  });
-  $('rotateBtn').addEventListener('click', () => {
-    if (confirm('Create a new secret? The old one stops working immediately.')) loadCard(true);
-  });
 
   logoutBtn.addEventListener('click', async () => {
     logoutBtn.disabled = true;

@@ -376,7 +376,7 @@ body.signed-in .app { display: block; }
   background: #121514;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10) inset, 18px 24px 38px -16px rgba(0, 0, 0, 0.8), 0 10px 18px -10px rgba(0, 0, 0, 0.5);
 }
-/* The disc the QR sits on; the ring around it is a box-shadow so it follows the circle */
+/* The disc; its ring is a box-shadow so it follows the circle */
 .card::before {
   content: "";
   position: absolute;
@@ -402,10 +402,6 @@ body.signed-in .app { display: block; }
 .card-text { min-width: 0; line-height: 1.25; }
 .card-name { font-family: var(--serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; color: #f4f3f1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-no { margin-top: 1px; font-size: 0.8125rem; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; color: var(--white-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* No white tile: the canvas's white quiet zone multiplies into the disc, leaving only the dark modules */
-.qr { position: absolute; z-index: 1; right: 7%; bottom: 9%; width: 38%; aspect-ratio: 1; background: transparent; mix-blend-mode: multiply; }
-.qr[hidden] { display: none; }
-.qr canvas { display: block; width: 100%; height: 100%; }
 
 .icon-btn { position: relative; }
 .icon-btn.has::after { content: ""; position: absolute; top: 10px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px #ebebeb; }
@@ -413,9 +409,7 @@ body.signed-in .app { display: block; }
 .panel { margin-top: 16px; padding: 16px; border-radius: 16px; background: #1a1e1d; box-shadow: 0 0 0 1px var(--line) inset; }
 .panel[hidden] { display: none; }
 .panel-title { margin: 0; font-size: 0.9375rem; font-weight: 500; color: #f4f3f1; }
-.panel-note { margin: 4px 0 0; font-size: 0.8125rem; color: var(--muted); }
 .panel-actions { display: flex; gap: 8px; margin-top: 12px; }
-.secret { display: block; margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #101211; font-size: 0.75rem; line-height: 1.4; word-break: break-all; user-select: all; }
 .btn.sm { height: 40px; padding: 0 16px; font-size: 0.875rem; }
 .panel-actions .sm { flex: 1; }
 
