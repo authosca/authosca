@@ -5,7 +5,6 @@
   const SUPABASE_KEY = 'sb_publishable_8oxUZfPdEsNaRd8ipIh1jw_0LyUtnfu';
   window.AUTHOSCA = { SUPABASE_URL, SUPABASE_KEY };
 
-  // Legal screens: full-screen pages driven by the URL hash (blank for now).
   const PAGES = {
     terms: 'Terms and Conditions',
     certificates: 'Certificates',
@@ -17,13 +16,12 @@
   const closeBtn = screen.querySelector('.lp-close');
   const behind = document.querySelectorAll('.gs, .gs-bg');
 
-  let openedInApp = false; // true when the user got here by tapping a link
+  let openedInApp = false;
   let lastLink = null;
 
   function show(id) {
     screen.setAttribute('aria-label', PAGES[id]);
     screen.hidden = false;
-    // Force a frame so the transition runs from the hidden state.
     void screen.offsetWidth;
     screen.classList.add('is-open');
     body.classList.add('lp-open');
@@ -48,7 +46,7 @@
   function close() {
     if (openedInApp) {
       openedInApp = false;
-      history.back(); // pops the hash entry, hashchange closes the screen
+      history.back();
     } else {
       history.replaceState(null, '', location.pathname + location.search);
       hide();
@@ -67,7 +65,6 @@
   });
   window.addEventListener('hashchange', route);
 
-  // Opened directly on a legal URL: show it instantly, no animation.
   if (PAGES[location.hash.slice(1)]) {
     body.classList.add('no-anim');
     screen.classList.add('no-anim');

@@ -1,7 +1,3 @@
-/* Authosca: auth-only screen.
-   Custom ease-out curves, no `transition: all`, transform/opacity only,
-   buttons press to scale(.97), hover gated to real hover devices. */
-
 :root {
   color-scheme: dark;
 
@@ -63,8 +59,6 @@ h1 {
   to   { opacity: 1; translate: 0 0; }
 }
 
-/* ---------- Buttons ---------- */
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -94,8 +88,6 @@ h1 {
   transition: color 0.2s ease;
 }
 
-/* ---------- Logo: mark and wordmark cropped separately from the same sheet ---------- */
-
 .brand {
   --h: 28px;
   display: flex;
@@ -121,8 +113,6 @@ h1 {
 }
 .bm-mark img { width: 905.66%; left: -188.21%; }
 .bm-word img { width: 222.74%; left: -75.41%; }
-
-/* ---------- Auth screen ---------- */
 
 .gs-bg {
   position: fixed;
@@ -181,7 +171,6 @@ h1 {
 
 .gs-in { animation: rise 0.55s var(--ease-out) backwards; animation-delay: calc(80ms + var(--i, 0) * 50ms); }
 
-/* Small screens: title and description stay at the top, buttons sit at the bottom. */
 .gs-actions { display: grid; gap: 12px; width: 100%; margin-top: auto; }
 .gs-btn {
   justify-content: flex-start;
@@ -225,7 +214,6 @@ h1 {
   text-underline-offset: 4px;
 }
 
-/* Desktop: the whole group is centered vertically as one block. */
 @media (min-width: 720px) {
   :root { --gutter: 28px; }
   .gs-main { flex: none; margin-top: auto; padding-top: 24px; }
@@ -238,15 +226,11 @@ h1 {
   .gs-main { padding-top: 40px; }
 }
 
-/* ---------- Hover only on devices that truly hover ---------- */
-
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover { filter: brightness(1.04); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5) inset, 0 14px 38px -12px rgba(235, 235, 235, 0.5); }
   .gs-btn-dark:hover { background: #2d3231; color: #fff; }
   .text-link:hover, .gs-legal a:hover { color: #fff; }
 }
-
-/* ---------- Legal screen: full-screen page, enters like a real navigation ---------- */
 
 .gs, .gs-bg {
   transition: opacity 0.38s var(--ease-out), transform 0.5s var(--ease-out);
@@ -296,12 +280,11 @@ body.lp-open .gs-bg { opacity: 0; transform: scale(0.96) translateY(-10px); }
   transition: transform 0.16s var(--ease-out), color 0.2s ease;
 }
 .lp-close svg { width: 55%; height: 55%; }
+.lp-close:focus, .lp-close:focus-visible { outline: none; box-shadow: none; }
 .lp-close:active { transform: scale(var(--press)); }
 @media (hover: hover) and (pointer: fine) {
   .lp-close:hover { color: #fff; }
 }
-
-/* ---------- Reduced motion: keep fades, drop movement ---------- */
 
 @media (prefers-reduced-motion: reduce) {
   @keyframes rise {
