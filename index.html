@@ -75,20 +75,16 @@
       <h1 class="sr">Your Authosca home</h1>
       <div class="card-zone gs-in" style="--i:1">
         <div class="card">
-          <div class="card-top">
-            <span class="brand" style="--h:20px" aria-label="Authosca">
+          <div class="card-id">
+            <span class="brand" style="--h:36px" aria-label="Authosca">
               <span class="bm-part bm-mark"><img src="resource/brand/trans/Brandmark.png" alt="" aria-hidden="true"></span>
-              <span class="bm-part bm-word"><img src="resource/brand/trans/Brandmark.png" alt="" aria-hidden="true"></span>
             </span>
-            <span class="chip" id="cardChip"><i></i><span id="cardStatus">Checking</span></span>
-          </div>
-          <div>
-            <div class="card-name" id="cardName"></div>
-            <div class="card-meta">
-              <div><span class="k">Authcard ID</span><span class="v" id="cardId"></span></div>
-              <div><span class="k">Member since</span><span class="v" id="cardSince"></span></div>
+            <div class="card-text">
+              <div class="card-name" id="cardName"></div>
+              <div class="card-no" id="cardId"></div>
             </div>
           </div>
+          <div class="qr" id="qrBox" hidden><canvas id="qrCanvas" aria-label="Card QR code"></canvas></div>
         </div>
         <section class="panel" id="secretBox" hidden>
           <p class="panel-title">Your card secret</p>
@@ -113,6 +109,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
   <script src="index.js" defer></script>
 </body>
 </html>
