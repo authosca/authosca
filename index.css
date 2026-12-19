@@ -400,8 +400,8 @@ body.signed-in .app { display: block; }
 }
 .card-id { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; max-width: 54%; }
 .card-text { min-width: 0; line-height: 1.25; }
-.card-name { font-family: var(--serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; color: #f4f3f1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-bio { margin: 3px 0 0; font-size: 0.625rem; line-height: 1.4; color: var(--white-3); }
+.card-name { line-height: 1.1; font-family: var(--serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.02em; color: #f4f3f1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-bio { margin: 0; font-size: 0.625rem; line-height: 1.4; color: var(--white-3); }
 /* QR: bottom-right corner, same margin as the card padding */
 .card-qr { position: absolute; z-index: 1; right: 20px; bottom: 20px; width: 27%; aspect-ratio: 1; border-radius: 8%; background: #f4f3f1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); overflow: hidden; }
 .card-qr[hidden] { display: none; }
