@@ -26,8 +26,11 @@
   const providerBtns = document.querySelectorAll('[data-provider]');
   const logoutBtn = $('logoutBtn');
 
+  const toggle = $('cardToggle');
   let user = null;
   let timer = null;
+  let cardId = null;
+  let cardActive = false;
 
   // ---- splash ----
   const root = document.documentElement;
@@ -149,10 +152,31 @@
       showQr(null);
       return;
     }
-    const active = d.status === 'active';
-    showQr(active ? d.card_id : null);
+    cardId = d.card_id;
+    setActive(d.status === 'active');
+    toggle.disabled = false;
     await loadRequests();
   }
+
+  // Reflect the card state: pill position + QR (a deactivated card shows no QR)
+  function setActive(on) {
+    cardActive = on;
+    toggle.setAttribute('aria-checked', String(on));
+    toggle.setAttribute('aria-label', on ? 'Card active, tap to deactivate' : 'Card inactive, tap to activate');
+    showQr(on ? cardId : null);
+  }
+
+  toggle.addEventListener('click', async () => {
+    if (!cardId) return;
+    const next = !cardActive;
+    const uid = user && user.id;
+    toggle.disabled = true;
+    setActive(next);
+    const d = await call('set_status', { active: next });
+    if (!user || user.id !== uid) return;
+    if (d.error) setActive(!next); // roll back if the server refused
+    toggle.disabled = false;
+  });
 
   function startPolling() {
     stopPolling();
@@ -169,7 +193,9 @@
     $('greet').textContent = greeting();
     $('hdName').textContent = name;
     $('cardName').textContent = name;
-    showQr(null);
+    cardId = null;
+    toggle.disabled = true;
+    setActive(false);
 
     const av = $('avatar');
     const meta = user.user_metadata || {};
