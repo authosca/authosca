@@ -26,11 +26,15 @@
   const providerBtns = document.querySelectorAll('[data-provider]');
   const logoutBtn = $('logoutBtn');
 
-  const toggle = $('cardToggle');
+  const toggles = [$('cardToggle'), $('setToggle')];
   let user = null;
   let timer = null;
+  let ticker = null;
   let cardId = null;
   let cardActive = false;
+
+  const REQ_TTL = 60 * 1000; // a request can be answered for 1 minute at most
+  const POLL_MS = 3000;
 
   // ---- splash ----
   const root = document.documentElement;
@@ -54,6 +58,12 @@
     const h = new Date().getHours();
     return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
   };
+  const fmtDate = (v) => {
+    const t = Date.parse(v);
+    return t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '\u2014';
+  };
+  const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const providerLabel = (p) => ({ google: 'Google', github: 'GitHub' }[p] || (p ? p[0].toUpperCase() + p.slice(1) : '\u2014'));
 
   async function call(action, extra) {
     if (!sb) return { error: 'offline' };
@@ -62,48 +72,265 @@
     return data || {};
   }
 
-  function renderRequests(list) {
-    const ul = $('reqList');
+  // =========================================================
+  // Side navigation: Settings (left) and Notifications (right)
+  // =========================================================
+  const scrim = $('scrim');
+  const drawers = { settings: $('settings'), notifications: $('notifs') };
+  const openers = { settings: $('profileBtn'), notifications: $('bell') };
+  const behind = [document.querySelector('.app-hd'), document.querySelector('.wrap')];
+  let openKey = null;
+
+  function openDrawer(key) {
+    if (!user || openKey === key) return;
+    if (openKey) closeDrawer(true);
+    openKey = key;
+    const d = drawers[key];
+    d.removeAttribute('inert');
+    d.setAttribute('aria-hidden', 'false');
+    d.classList.remove('dragging');
+    d.style.transform = '';
+    behind.forEach((n) => n && n.setAttribute('inert', ''));
+    openers[key].setAttribute('aria-expanded', 'true');
+    body.classList.add('drawer-open');
+    d.classList.add('open');
+    if (key === 'notifications') loadRequests();
+    const x = d.querySelector('[data-close]');
+    if (x) x.focus({ preventScroll: true });
+  }
+
+  function closeDrawer(skipFocus) {
+    if (!openKey) return;
+    const key = openKey;
+    const d = drawers[key];
+    openKey = null;
+    d.classList.remove('open', 'dragging');
+    d.style.transform = '';
+    d.setAttribute('aria-hidden', 'true');
+    d.setAttribute('inert', '');
+    behind.forEach((n) => n && n.removeAttribute('inert'));
+    openers[key].setAttribute('aria-expanded', 'false');
+    body.classList.remove('drawer-open');
+    scrim.style.opacity = '';
+    scrim.style.transition = '';
+    if (!skipFocus) openers[key].focus({ preventScroll: true });
+  }
+
+  openers.settings.addEventListener('click', () => openDrawer('settings'));
+  openers.notifications.addEventListener('click', () => openDrawer('notifications'));
+  scrim.addEventListener('click', () => closeDrawer());
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeDrawer()));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+  // Swipe a drawer back toward its edge to close it
+  function enableSwipe(d, dir) { // dir: -1 = left drawer (swipe left), 1 = right drawer (swipe right)
+    let sx = 0, sy = 0, w = 0, pull = 0, tracking = false, locked = false;
+    const finish = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!locked) return;
+      locked = false;
+      d.classList.remove('dragging');
+      scrim.style.transition = '';
+      if (pull > w * 0.3) closeDrawer();
+      else { d.style.transform = ''; scrim.style.opacity = ''; }
+    };
+    d.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      w = d.offsetWidth || 1;
+      pull = 0;
+      tracking = true;
+      locked = false;
+    }, { passive: true });
+    d.addEventListener('touchmove', (e) => {
+      if (!tracking) return;
+      const mx = e.touches[0].clientX - sx;
+      const my = e.touches[0].clientY - sy;
+      if (!locked) {
+        if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+        if (Math.abs(my) > Math.abs(mx) || mx * dir <= 0) { tracking = false; return; }
+        locked = true;
+        d.classList.add('dragging');
+        scrim.style.transition = 'none';
+      }
+      pull = Math.min(w, Math.max(0, mx * dir));
+      d.style.transform = 'translateX(' + dir * pull + 'px)';
+      scrim.style.opacity = String(1 - pull / w);
+    }, { passive: true });
+    d.addEventListener('touchend', finish);
+    d.addEventListener('touchcancel', finish);
+  }
+  enableSwipe(drawers.settings, -1);
+  enableSwipe(drawers.notifications, 1);
+
+  // =========================================================
+  // Notifications: requests with a countdown + recent activity
+  // =========================================================
+  const reqList = $('reqList');
+  const reqEls = new Map(); // request id -> { li, app, deadline, time, bar }
+  let activity = [];
+
+  const deadlineOf = (r) => {
+    const created = Date.parse(r.created_at);
+    let d = (isNaN(created) ? Date.now() : created) + REQ_TTL;
+    const exp = Date.parse(r.expires_at);
+    if (!isNaN(exp)) d = Math.min(d, exp);
+    return d;
+  };
+  const clock = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+
+  function refreshNotifState() {
+    const n = reqEls.size;
+    $('bell').classList.toggle('has', n > 0);
+    $('reqEmpty').hidden = n > 0;
+    const c = $('reqCount');
+    c.hidden = n === 0;
+    c.textContent = String(n);
+  }
+
+  function renderActivity() {
+    const ul = $('actList');
     ul.replaceChildren();
-    $('reqs').hidden = list.length === 0;
-    $('bell').classList.toggle('has', list.length > 0);
-
-    list.forEach((r) => {
-      const li = el('li', 'req');
-      li.appendChild(el('div', 'req-app', r.app_name));
-      li.appendChild(el('div', 'req-meta', 'From ' + ([r.origin, r.ip].filter(Boolean).join(' · ') || 'unknown location')));
-
-      const boxes = [];
-      const scopes = el('div', 'req-scopes');
-      r.scopes.forEach((s) => {
-        const label = el('label', 'scope');
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.checked = true;
-        cb.value = s;
-        boxes.push(cb);
-        label.append(cb, document.createTextNode(s));
-        scopes.appendChild(label);
-      });
-      li.appendChild(scopes);
-
-      const row = el('div', 'panel-actions');
-      const yes = el('button', 'btn btn-dark sm', 'Yes');
-      const no = el('button', 'btn btn-dark sm', 'No');
-      yes.type = 'button';
-      no.type = 'button';
-      const answer = async (approve) => {
-        yes.disabled = true;
-        no.disabled = true;
-        await call('respond', { request_id: r.id, approve, scopes: boxes.filter((b) => b.checked).map((b) => b.value) });
-        loadRequests();
-      };
-      yes.addEventListener('click', () => answer(true));
-      no.addEventListener('click', () => answer(false));
-      row.append(yes, no);
-      li.appendChild(row);
+    $('actEmpty').hidden = activity.length > 0;
+    activity.forEach((a) => {
+      const li = el('li', 'act');
+      li.appendChild(el('span', 'act-dot ' + a.status));
+      li.appendChild(el('span', 'act-text', a.app + ' \u00b7 ' + a.label));
+      li.appendChild(el('span', 'act-time', fmtTime(a.at)));
       ul.appendChild(li);
     });
+  }
+
+  function addActivity(app, status, detail) {
+    const label = { approved: 'Approved', denied: 'Denied', expired: 'Expired' }[status] + (detail ? ' (' + detail + ')' : '');
+    activity.unshift({ app, status, label, at: Date.now() });
+    activity = activity.slice(0, 8);
+    renderActivity();
+  }
+
+  function dropRequest(id) {
+    const o = reqEls.get(id);
+    if (!o) return;
+    o.li.remove();
+    reqEls.delete(id);
+  }
+
+  function buildRequest(r) {
+    const li = el('li', 'req');
+    const top = el('div', 'req-top');
+    top.appendChild(el('div', 'req-app', r.app_name));
+    const time = el('div', 'req-time');
+    top.appendChild(time);
+    li.appendChild(top);
+    li.appendChild(el('div', 'req-meta', 'From ' + ([r.origin, r.ip].filter(Boolean).join(' \u00b7 ') || 'unknown location')));
+
+    const boxes = [];
+    const scopes = el('div', 'req-scopes');
+    (r.scopes || []).forEach((s) => {
+      const label = el('label', 'scope');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.value = s;
+      boxes.push(cb);
+      label.append(cb, document.createTextNode(s));
+      scopes.appendChild(label);
+    });
+    li.appendChild(scopes);
+
+    const note = el('p', 'req-note');
+    note.hidden = true;
+    const row = el('div', 'panel-actions');
+    const yes = el('button', 'btn btn-dark sm', 'Yes');
+    const no = el('button', 'btn btn-dark sm', 'No');
+    yes.type = 'button';
+    no.type = 'button';
+    row.append(yes, no);
+    li.append(row, note);
+
+    const bar = el('div', 'req-bar');
+    bar.appendChild(document.createElement('i'));
+    li.appendChild(bar);
+
+    const answer = async (approve) => {
+      yes.disabled = true;
+      no.disabled = true;
+      note.hidden = true;
+      const granted = approve ? boxes.filter((b) => b.checked).map((b) => b.value) : [];
+      const d = await call('respond', { request_id: r.id, approve, scopes: granted });
+      if (!user) return;
+      if (d.error) {
+        // Expired or answered elsewhere? The next fetch will drop it; otherwise let the user retry.
+        await loadRequests();
+        const o = reqEls.get(r.id);
+        if (o) {
+          yes.disabled = false;
+          no.disabled = false;
+          note.textContent = 'Could not send your answer. Try again.';
+          note.hidden = false;
+        }
+        return;
+      }
+      addActivity(r.app_name, approve ? 'approved' : 'denied', approve ? (d.granted || granted).join(', ') || 'nothing shared' : '');
+      dropRequest(r.id);
+      refreshNotifState();
+      loadRequests();
+    };
+    yes.addEventListener('click', () => answer(true));
+    no.addEventListener('click', () => answer(false));
+
+    return { li, app: r.app_name, deadline: deadlineOf(r), time, bar };
+  }
+
+  function paintCountdown(o, now) {
+    const rem = o.deadline - now;
+    o.time.textContent = clock(rem) + ' left';
+    const low = rem <= 10000;
+    o.time.classList.toggle('low', low);
+    o.bar.classList.toggle('low', low);
+    o.bar.firstChild.style.width = Math.max(0, Math.min(100, (rem / REQ_TTL) * 100)) + '%';
+  }
+
+  function renderRequests(list) {
+    const now = Date.now();
+    const live = list.filter((r) => deadlineOf(r) > now);
+    const ids = new Set(live.map((r) => r.id));
+
+    // Gone from the server: answered elsewhere or expired
+    [...reqEls.keys()].forEach((id) => {
+      if (ids.has(id)) return;
+      const o = reqEls.get(id);
+      if (o.deadline <= now) addActivity(o.app, 'expired');
+      dropRequest(id);
+    });
+
+    // Newest first: prepend new ones from oldest to newest, leaving existing items untouched
+    [...live].reverse().forEach((r) => {
+      if (reqEls.has(r.id)) return;
+      const o = buildRequest(r);
+      paintCountdown(o, now);
+      reqEls.set(r.id, o);
+      reqList.prepend(o.li);
+    });
+    refreshNotifState();
+  }
+
+  function tick() {
+    const now = Date.now();
+    reqEls.forEach((o, id) => {
+      if (o.deadline <= now) {
+        addActivity(o.app, 'expired');
+        dropRequest(id);
+      } else {
+        paintCountdown(o, now);
+      }
+    });
+    refreshNotifState();
   }
 
   async function loadRequests() {
@@ -114,6 +341,17 @@
     renderRequests(d.requests || []);
   }
 
+  function resetNotifications() {
+    reqEls.clear();
+    reqList.replaceChildren();
+    activity = [];
+    renderActivity();
+    refreshNotifState();
+  }
+
+  // =========================================================
+  // Authcard
+  // =========================================================
   function showQr(text) {
     const box = $('cardQr');
     box.replaceChildren();
@@ -155,52 +393,67 @@
     cardId = d.card_id;
     showQr(d.card_id);
     setActive(d.status === 'enabled');
-    toggle.disabled = false;
+    toggles.forEach((t) => { t.disabled = false; });
+    $('setCardId').textContent = '\u2022\u2022\u2022\u2022 ' + String(cardId).slice(-4);
+    $('setIssued').textContent = fmtDate(d.created_at);
+    $('copyCard').disabled = false;
     await loadRequests();
   }
 
-  // Reflect the card state: pill position + QR (a deactivated card shows no QR)
+  // Reflect the card state on both switches (card pill + settings)
   function setActive(on) {
     cardActive = on;
-    toggle.setAttribute('aria-checked', String(on));
-    toggle.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
+    toggles.forEach((t) => {
+      t.setAttribute('aria-checked', String(on));
+      t.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
+    });
   }
 
-  toggle.addEventListener('click', async () => {
+  async function flipCard() {
     if (!cardId) return;
     const next = !cardActive;
     const uid = user && user.id;
-    toggle.disabled = true;
+    toggles.forEach((t) => { t.disabled = true; });
     setActive(next);
     const d = await call('set_status', { enabled: next });
     if (!user || user.id !== uid) return;
     if (d.error) setActive(!next); // roll back if the server refused
-    toggle.disabled = false;
+    toggles.forEach((t) => { t.disabled = false; });
+  }
+  toggles.forEach((t) => t.addEventListener('click', flipCard));
+
+  $('copyCard').addEventListener('click', async (e) => {
+    if (!cardId) return;
+    const b = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(cardId);
+      b.textContent = 'Copied';
+    } catch (_) {
+      b.textContent = 'Copy failed';
+    }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
   });
 
   function startPolling() {
     stopPolling();
-    timer = setInterval(() => { if (!document.hidden) loadRequests(); }, 5000);
+    timer = setInterval(() => { if (!document.hidden) loadRequests(); }, POLL_MS);
+    ticker = setInterval(tick, 1000);
   }
   function stopPolling() {
     if (timer) clearInterval(timer);
+    if (ticker) clearInterval(ticker);
     timer = null;
+    ticker = null;
   }
 
-  function render() {
-    const name = displayName();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && user) { tick(); loadRequests(); }
+  });
 
-    $('greet').textContent = greeting();
-    $('hdName').textContent = name;
-    $('cardName').textContent = name;
-    cardId = null;
-    toggle.disabled = true;
-    showQr(null);
-    setActive(false);
-
-    const av = $('avatar');
-    const meta = user.user_metadata || {};
-    const url = meta.avatar_url || meta.picture;
+  // =========================================================
+  // Render + auth
+  // =========================================================
+  function paintAvatar(av, name, url) {
     const fallback = () => { av.replaceChildren(); av.textContent = initials(name); };
     av.replaceChildren();
     if (typeof url === 'string' && /^https:\/\//i.test(url)) {
@@ -218,11 +471,37 @@
     return Promise.resolve();
   }
 
+  function render() {
+    const name = displayName();
+    const meta = user.user_metadata || {};
+    const url = meta.avatar_url || meta.picture;
+
+    $('greet').textContent = greeting();
+    $('hdName').textContent = name;
+    $('cardName').textContent = name;
+    $('setName').textContent = name;
+    $('setEmail').textContent = user.email || '';
+    $('setProvider').textContent = providerLabel(user.app_metadata && user.app_metadata.provider);
+    $('setSince').textContent = fmtDate(user.created_at);
+    $('setCardId').textContent = '\u2014';
+    $('setIssued').textContent = '\u2014';
+    $('copyCard').disabled = true;
+    cardId = null;
+    toggles.forEach((t) => { t.disabled = true; });
+    showQr(null);
+    setActive(false);
+    resetNotifications();
+
+    paintAvatar($('setAvatar'), name, url);
+    return paintAvatar($('avatar'), name, url);
+  }
+
   function apply(session) {
     if (session) {
       const isNew = !user || user.id !== session.user.id;
       user = session.user;
       if (isNew) {
+        closeDrawer(true);
         showSplash();
         const avatarReady = render();
         window.scrollTo(0, 0);
@@ -242,9 +521,10 @@
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     } else {
+      closeDrawer(true);
       user = null;
       stopPolling();
-      renderRequests([]);
+      resetNotifications();
       hideSplashNow();
       body.classList.remove('signed-in');
       providerBtns.forEach((b) => { b.disabled = false; });
@@ -263,8 +543,6 @@
       if (error) providerBtns.forEach((x) => { x.disabled = false; });
     })
   );
-
-  $('bell').addEventListener('click', loadRequests);
 
   logoutBtn.addEventListener('click', async () => {
     logoutBtn.disabled = true;
