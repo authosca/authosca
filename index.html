@@ -107,6 +107,16 @@
           </div>
           <div class="card-qr" id="cardQr" role="img" aria-label="Your card ID as a QR code" hidden></div>
         </div>
+        <section class="deck" id="deck" aria-label="Sign-in requests" aria-live="polite">
+          <div class="deck-empty" id="deckEmpty">
+            <div class="req-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></div>
+            <div class="req-txt">
+              <div class="req-app">Oops, Nothing Found</div>
+              <div class="empty-sub">No auth requests right now. New ones will show up here.</div>
+            </div>
+          </div>
+          <ul class="req-list" id="reqList"></ul>
+        </section>
       </div>
     </main>
 
@@ -127,52 +137,9 @@
           </div>
         </section>
 
-        <section class="sec">
-          <h3 class="sec-title">Authcard</h3>
-          <div class="row">
-            <div class="row-main">
-              <div>Card enabled</div>
-              <div class="row-sub">Apps can only ask to sign you in while this is on.</div>
-            </div>
-            <button class="switch" id="setToggle" type="button" role="switch" aria-checked="false" aria-label="Card disabled" disabled><span class="switch-knob"></span></button>
-          </div>
-          <div class="row">
-            <span>Card ID</span>
-            <span class="row-v"><span id="setCardId">&mdash;</span><button class="chip-btn" id="copyCard" type="button" disabled>Copy</button></span>
-          </div>
-          <div class="row">
-            <span>Issued</span>
-            <span class="row-v" id="setIssued">&mdash;</span>
-          </div>
-        </section>
-
-        <section class="sec">
-          <h3 class="sec-title">Account</h3>
-          <div class="row"><span>Signed in with</span><span class="row-v" id="setProvider">&mdash;</span></div>
-          <div class="row"><span>Member since</span><span class="row-v" id="setSince">&mdash;</span></div>
-        </section>
-
-        <section class="sec">
-          <h3 class="sec-title">Security</h3>
-          <div class="row">
-            <div class="row-main">
-              <div>Approval window</div>
-              <div class="row-sub">Every sign-in request needs your Yes and expires after 1 minute.</div>
-            </div>
-            <span class="row-v">1 min</span>
-          </div>
-        </section>
-
-        <section class="sec">
-          <h3 class="sec-title">Legal</h3>
-          <a class="row" href="/terms"><span>Terms and Conditions</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
-          <a class="row" href="/certificates"><span>Certificates</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
-          <a class="row" href="/policies"><span>Rules and Policies</span><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
-        </section>
-
         <button class="btn btn-dark logout" id="logoutBtn" type="button">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-          Log out
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h14"/><path d="m14 3 4 4-4 4"/><path d="M20 17H6"/><path d="m10 13-4 4 4 4"/></svg>
+          Switch
         </button>
       </div>
     </aside>
@@ -180,20 +147,11 @@
     <!-- Notifications: slides in from the right -->
     <aside class="drawer drawer-r" id="notifs" role="dialog" aria-modal="true" aria-labelledby="notifsTitle" aria-hidden="true" inert>
       <header class="drawer-hd">
-        <h2 id="notifsTitle">Notifications</h2>
+        <div class="drawer-ttl"><h2 id="notifsTitle">Notifications</h2></div>
         <button class="drawer-x" type="button" data-close aria-label="Close notifications"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
       <div class="drawer-body">
-        <section class="sec">
-          <h3 class="sec-title">Sign-in requests <span class="count" id="reqCount" hidden></span></h3>
-          <ul class="req-list" id="reqList"></ul>
-          <p class="empty" id="reqEmpty">You're all caught up. New sign-in requests show up here and expire after 1 minute.</p>
-        </section>
-        <section class="sec">
-          <h3 class="sec-title">Recent activity</h3>
-          <ul class="act-list" id="actList"></ul>
-          <p class="empty" id="actEmpty">Nothing yet this session.</p>
-        </section>
+        <p class="empty" id="notifEmpty">Nothing new right now.</p>
       </div>
     </aside>
   </div>

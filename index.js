@@ -26,7 +26,7 @@
   const providerBtns = document.querySelectorAll('[data-provider]');
   const logoutBtn = $('logoutBtn');
 
-  const toggles = [$('cardToggle'), $('setToggle')];
+  const toggles = [$('cardToggle')];
   let user = null;
   let timer = null;
   let ticker = null;
@@ -58,12 +58,6 @@
     const h = new Date().getHours();
     return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
   };
-  const fmtDate = (v) => {
-    const t = Date.parse(v);
-    return t ? new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '\u2014';
-  };
-  const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const providerLabel = (p) => ({ google: 'Google', github: 'GitHub' }[p] || (p ? p[0].toUpperCase() + p.slice(1) : '\u2014'));
 
   async function call(action, extra) {
     if (!sb) return { error: 'offline' };
@@ -94,7 +88,6 @@
     openers[key].setAttribute('aria-expanded', 'true');
     body.classList.add('drawer-open');
     d.classList.add('open');
-    if (key === 'notifications') loadRequests();
     const x = d.querySelector('[data-close]');
     if (x) x.focus({ preventScroll: true });
   }
@@ -166,11 +159,14 @@
   enableSwipe(drawers.notifications, 1);
 
   // =========================================================
-  // Notifications: requests with a countdown + recent activity
+  // Sign-in requests: a 3D deck under the card; the front one is answered, then it
+  // fades down and the next one moves forward
   // =========================================================
   const reqList = $('reqList');
-  const reqEls = new Map(); // request id -> { li, app, deadline, time, bar }
-  let activity = [];
+  const deck = $('deck');
+  const deckEmpty = $('deckEmpty');
+  const reqEls = new Map();   // pending only: id -> { li, deadline, link }
+  const settled = new Set();  // answered / expired ids; a stale poll must not bring them back
 
   const deadlineOf = (r) => {
     const created = Date.parse(r.created_at);
@@ -179,96 +175,111 @@
     if (!isNaN(exp)) d = Math.min(d, exp);
     return d;
   };
-  const clock = (ms) => {
-    const s = Math.max(0, Math.ceil(ms / 1000));
-    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const linkOf = (r) => String(r.origin || '').replace(/^https?:\/\//i, '').replace(/\/$/, '') || r.ip || 'Unknown location';
+  const SVG = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const ICON_OK = SVG('M5 12.5l4.5 4.5L19 7.5');
+  const ICON_NO = SVG('M6 6l12 12M18 6L6 18');
+
+  // Billboard ticker: a link that doesn't fit scrolls across in a loop
+  function fitLink(o) {
+    const link = o.link;
+    const inner = link.firstChild;
+    const t = inner.firstChild;
+    inner.querySelectorAll('.dup').forEach((n) => n.remove());
+    link.classList.remove('marquee');
+    inner.style.removeProperty('--shift');
+    if (!link.clientWidth || t.offsetWidth <= link.clientWidth) return;
+    link.classList.add('marquee');
+    const dup = el('span', 'dup', t.textContent);
+    dup.setAttribute('aria-hidden', 'true');
+    inner.appendChild(dup);
+    const w = t.offsetWidth; // includes the gap added by .marquee
+    inner.style.setProperty('--shift', -w + 'px');
+    inner.style.setProperty('--dur', Math.max(6, w / 38).toFixed(1) + 's');
+  }
+  const fitLinks = () => reqEls.forEach(fitLink);
+  window.addEventListener('resize', fitLinks);
+
+  // Front card = the one that expires first. Cards behind sit lower, smaller and fainter.
+  const ordered = () => [...reqEls.values()].sort((a, b) => a.deadline - b.deadline);
+  const OPACITY = [1, 1, 1, 0];
+  const DIM = [1, 0.66, 0.44, 0.3];
+  const pose = (i) => {
+    const k = Math.min(i, 3);
+    return 'translate3d(0, ' + k * 16 + 'px, ' + -k * 45 + 'px)';
   };
 
-  function refreshNotifState() {
-    const n = reqEls.size;
-    $('bell').classList.toggle('has', n > 0);
-    $('reqEmpty').hidden = n > 0;
-    const c = $('reqCount');
-    c.hidden = n === 0;
-    c.textContent = String(n);
-  }
-
-  function renderActivity() {
-    const ul = $('actList');
-    ul.replaceChildren();
-    $('actEmpty').hidden = activity.length > 0;
-    activity.forEach((a) => {
-      const li = el('li', 'act');
-      li.appendChild(el('span', 'act-dot ' + a.status));
-      li.appendChild(el('span', 'act-text', a.app + ' \u00b7 ' + a.label));
-      li.appendChild(el('span', 'act-time', fmtTime(a.at)));
-      ul.appendChild(li);
+  function layout() {
+    const list = ordered();
+    list.forEach((o, i) => {
+      const li = o.li;
+      li.style.transform = pose(i);
+      li.style.opacity = String(OPACITY[Math.min(i, 3)]);
+      li.style.filter = 'brightness(' + DIM[Math.min(i, 3)] + ')';
+      li.style.zIndex = String(10 - i);
+      li.toggleAttribute('inert', i > 0);
     });
+    const front = list[0];
+    deckEmpty.classList.toggle('show', !front);
+    deck.style.height = (front ? front.li.offsetHeight + Math.min(list.length - 1, 2) * 18 : deckEmpty.offsetHeight) + 'px';
   }
+  const refreshNotifState = layout;
 
-  function addActivity(app, status, detail) {
-    const label = { approved: 'Approved', denied: 'Denied', expired: 'Expired' }[status] + (detail ? ' (' + detail + ')' : '');
-    activity.unshift({ app, status, label, at: Date.now() });
-    activity = activity.slice(0, 8);
-    renderActivity();
-  }
-
-  function dropRequest(id) {
+  // Front card just fades out in place; the one behind moves forward at the same time
+  function leave(id) {
     const o = reqEls.get(id);
     if (!o) return;
-    o.li.remove();
     reqEls.delete(id);
+    settled.add(id);
+    const li = o.li;
+    li.setAttribute('inert', '');
+    li.style.zIndex = '30';
+    li.style.opacity = '0';
+    layout();
+    setTimeout(() => li.remove(), 600);
   }
 
   function buildRequest(r) {
     const li = el('li', 'req');
-    const top = el('div', 'req-top');
-    top.appendChild(el('div', 'req-app', r.app_name));
-    const time = el('div', 'req-time');
-    top.appendChild(time);
-    li.appendChild(top);
-    li.appendChild(el('div', 'req-meta', 'From ' + ([r.origin, r.ip].filter(Boolean).join(' \u00b7 ') || 'unknown location')));
 
-    const boxes = [];
-    const scopes = el('div', 'req-scopes');
-    (r.scopes || []).forEach((s) => {
-      const label = el('label', 'scope');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = true;
-      cb.value = s;
-      boxes.push(cb);
-      label.append(cb, document.createTextNode(s));
-      scopes.appendChild(label);
-    });
-    li.appendChild(scopes);
+    const ic = el('div', 'req-ic', Array.from(r.app_name || '?')[0].toUpperCase());
+    ic.setAttribute('aria-hidden', 'true');
+
+    const txt = el('div', 'req-txt');
+    txt.appendChild(el('div', 'req-app', r.app_name));
+    const link = el('div', 'req-link');
+    const inner = el('span', 'req-link-in');
+    inner.appendChild(el('span', null, linkOf(r)));
+    link.appendChild(inner);
+    if (r.origin || r.ip) link.title = [r.origin, r.ip].filter(Boolean).join(' \u00b7 ');
+    txt.appendChild(link);
+
+    const actions = el('div', 'req-actions');
+    const no = el('button', 'req-btn req-no');
+    const yes = el('button', 'req-btn req-yes');
+    no.innerHTML = ICON_NO;
+    yes.innerHTML = ICON_OK;
+    no.type = 'button';
+    yes.type = 'button';
+    no.setAttribute('aria-label', 'Deny ' + r.app_name);
+    yes.setAttribute('aria-label', 'Approve ' + r.app_name);
+    actions.append(no, yes);
 
     const note = el('p', 'req-note');
     note.hidden = true;
-    const row = el('div', 'panel-actions');
-    const yes = el('button', 'btn btn-dark sm', 'Yes');
-    const no = el('button', 'btn btn-dark sm', 'No');
-    yes.type = 'button';
-    no.type = 'button';
-    row.append(yes, no);
-    li.append(row, note);
+    li.append(ic, txt, actions, note);
 
-    const bar = el('div', 'req-bar');
-    bar.appendChild(document.createElement('i'));
-    li.appendChild(bar);
-
+    // The app decides what is shared: an approval grants exactly what it asked for.
     const answer = async (approve) => {
       yes.disabled = true;
       no.disabled = true;
       note.hidden = true;
-      const granted = approve ? boxes.filter((b) => b.checked).map((b) => b.value) : [];
-      const d = await call('respond', { request_id: r.id, approve, scopes: granted });
+      const d = await call('respond', { request_id: r.id, approve, scopes: approve ? (r.scopes || []) : [] });
       if (!user) return;
       if (d.error) {
-        // Expired or answered elsewhere? The next fetch will drop it; otherwise let the user retry.
+        // Expired or answered elsewhere? The next fetch drops it; otherwise let the user retry.
         await loadRequests();
-        const o = reqEls.get(r.id);
-        if (o) {
+        if (reqEls.has(r.id)) {
           yes.disabled = false;
           no.disabled = false;
           note.textContent = 'Could not send your answer. Try again.';
@@ -276,61 +287,43 @@
         }
         return;
       }
-      addActivity(r.app_name, approve ? 'approved' : 'denied', approve ? (d.granted || granted).join(', ') || 'nothing shared' : '');
-      dropRequest(r.id);
-      refreshNotifState();
+      leave(r.id);
       loadRequests();
     };
     yes.addEventListener('click', () => answer(true));
     no.addEventListener('click', () => answer(false));
 
-    return { li, app: r.app_name, deadline: deadlineOf(r), time, bar };
-  }
-
-  function paintCountdown(o, now) {
-    const rem = o.deadline - now;
-    o.time.textContent = clock(rem) + ' left';
-    const low = rem <= 10000;
-    o.time.classList.toggle('low', low);
-    o.bar.classList.toggle('low', low);
-    o.bar.firstChild.style.width = Math.max(0, Math.min(100, (rem / REQ_TTL) * 100)) + '%';
+    return { li, deadline: deadlineOf(r), link };
   }
 
   function renderRequests(list) {
     const now = Date.now();
-    const live = list.filter((r) => deadlineOf(r) > now);
+    const live = list.filter((r) => !settled.has(r.id) && deadlineOf(r) > now);
     const ids = new Set(live.map((r) => r.id));
 
-    // Gone from the server: answered elsewhere or expired
-    [...reqEls.keys()].forEach((id) => {
-      if (ids.has(id)) return;
-      const o = reqEls.get(id);
-      if (o.deadline <= now) addActivity(o.app, 'expired');
-      dropRequest(id);
-    });
+    // Gone from the server: expired, or answered elsewhere
+    [...reqEls.keys()].forEach((id) => { if (!ids.has(id)) leave(id); });
 
     // Newest first: prepend new ones from oldest to newest, leaving existing items untouched
     [...live].reverse().forEach((r) => {
       if (reqEls.has(r.id)) return;
       const o = buildRequest(r);
-      paintCountdown(o, now);
+      // start behind the deck, invisible, then glide into place
+      o.li.style.opacity = '0';
+      o.li.style.transform = pose(reqEls.size) + ' translateY(24px)';
       reqEls.set(r.id, o);
-      reqList.prepend(o.li);
+      reqList.append(o.li);
+      fitLink(o);
     });
-    refreshNotifState();
+    void reqList.offsetHeight;
+    layout();
   }
 
   function tick() {
     const now = Date.now();
-    reqEls.forEach((o, id) => {
-      if (o.deadline <= now) {
-        addActivity(o.app, 'expired');
-        dropRequest(id);
-      } else {
-        paintCountdown(o, now);
-      }
+    [...reqEls.entries()].forEach(([id, o]) => {
+      if (o.deadline <= now) leave(id);
     });
-    refreshNotifState();
   }
 
   async function loadRequests() {
@@ -343,9 +336,8 @@
 
   function resetNotifications() {
     reqEls.clear();
+    settled.clear();
     reqList.replaceChildren();
-    activity = [];
-    renderActivity();
     refreshNotifState();
   }
 
@@ -394,13 +386,10 @@
     showQr(d.card_id);
     setActive(d.status === 'enabled');
     toggles.forEach((t) => { t.disabled = false; });
-    $('setCardId').textContent = '\u2022\u2022\u2022\u2022 ' + String(cardId).slice(-4);
-    $('setIssued').textContent = fmtDate(d.created_at);
-    $('copyCard').disabled = false;
     await loadRequests();
   }
 
-  // Reflect the card state on both switches (card pill + settings)
+  // Reflect the card state on the pill
   function setActive(on) {
     cardActive = on;
     toggles.forEach((t) => {
@@ -421,18 +410,6 @@
     toggles.forEach((t) => { t.disabled = false; });
   }
   toggles.forEach((t) => t.addEventListener('click', flipCard));
-
-  $('copyCard').addEventListener('click', async (e) => {
-    if (!cardId) return;
-    const b = e.currentTarget;
-    try {
-      await navigator.clipboard.writeText(cardId);
-      b.textContent = 'Copied';
-    } catch (_) {
-      b.textContent = 'Copy failed';
-    }
-    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
-  });
 
   function startPolling() {
     stopPolling();
@@ -481,11 +458,6 @@
     $('cardName').textContent = name;
     $('setName').textContent = name;
     $('setEmail').textContent = user.email || '';
-    $('setProvider').textContent = providerLabel(user.app_metadata && user.app_metadata.provider);
-    $('setSince').textContent = fmtDate(user.created_at);
-    $('setCardId').textContent = '\u2014';
-    $('setIssued').textContent = '\u2014';
-    $('copyCard').disabled = true;
     cardId = null;
     toggles.forEach((t) => { t.disabled = true; });
     showQr(null);
