@@ -153,7 +153,8 @@
       return;
     }
     cardId = d.card_id;
-    setActive(d.status === 'active');
+    showQr(d.card_id);
+    setActive(d.status === 'enabled');
     toggle.disabled = false;
     await loadRequests();
   }
@@ -162,8 +163,7 @@
   function setActive(on) {
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
-    toggle.setAttribute('aria-label', on ? 'Card active, tap to deactivate' : 'Card inactive, tap to activate');
-    showQr(on ? cardId : null);
+    toggle.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
   }
 
   toggle.addEventListener('click', async () => {
@@ -172,7 +172,7 @@
     const uid = user && user.id;
     toggle.disabled = true;
     setActive(next);
-    const d = await call('set_status', { active: next });
+    const d = await call('set_status', { enabled: next });
     if (!user || user.id !== uid) return;
     if (d.error) setActive(!next); // roll back if the server refused
     toggle.disabled = false;
@@ -195,6 +195,7 @@
     $('cardName').textContent = name;
     cardId = null;
     toggle.disabled = true;
+    showQr(null);
     setActive(false);
 
     const av = $('avatar');
