@@ -73,21 +73,24 @@
 
   <div class="app" id="app">
     <header class="app-hd">
-      <div class="hd-bar">
-        <button class="profile-btn" id="profileBtn" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">
+      <div class="hd-bar" id="hdBar">
+        <!-- Display only: not interactive -->
+        <div class="profile-btn" id="profileBtn">
           <span class="avatar" id="avatar" aria-hidden="true"></span>
           <span class="hd-hello">
             <small id="greet">Welcome back</small>
             <span class="hd-name" id="hdName"></span>
+            <span class="hd-status" id="hdStatus"></span>
           </span>
-        </button>
-        <button class="icon-btn" id="bell" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-controls="notifs" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </div>
+        <button class="gear" id="settingsBtn" type="button" aria-label="Open settings" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">
+          <svg class="i-gear" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <svg class="i-x" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
         </button>
       </div>
     </header>
 
-    <main class="wrap">
+    <main class="wrap" id="home">
       <h1 class="sr">Your Authosca home</h1>
       <div class="card-zone gs-in" style="--i:1">
         <div class="card">
@@ -100,60 +103,82 @@
               <p class="card-bio">Use this card to authenticate to apps</p>
             </div>
           </div>
-          <div class="card-strip">
-            <button class="pill" id="cardToggle" type="button" role="switch" aria-checked="false" aria-label="Card disabled" disabled>
-              <span class="pill-knob"></span>
-            </button>
-          </div>
+          <div class="card-strip"><span class="card-state" id="cardState">Disabled</span></div>
           <div class="card-qr" id="cardQr" role="img" aria-label="Your card ID as a QR code" hidden></div>
         </div>
-        <section class="deck" id="deck" aria-label="Sign-in requests" aria-live="polite">
-          <div class="deck-empty" id="deckEmpty">
-            <div class="req-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></div>
-            <div class="req-txt">
-              <div class="req-app">Oops, Nothing Found</div>
-              <div class="empty-sub">No auth requests right now. New ones will show up here.</div>
-            </div>
-          </div>
-          <ul class="req-list" id="reqList"></ul>
-        </section>
       </div>
+
+      <section class="activity gs-in" style="--i:2" aria-labelledby="actTitle">
+        <header class="act-hd">
+          <h2 id="actTitle">Activity</h2>
+          <span class="count" id="actCount" hidden>0</span>
+        </header>
+        <ul class="act-list" id="actList" aria-live="polite"></ul>
+        <div class="act-empty" id="actEmpty">
+          <div class="empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></div>
+          <div class="empty-ttl">Oops, Nothing Found</div>
+          <p class="empty-sub">Sign-ins with your card will be listed here.</p>
+        </div>
+      </section>
     </main>
 
-    <div class="scrim" id="scrim" aria-hidden="true"></div>
+    <nav class="dock" id="dock" aria-label="Card">
+      <button class="power" id="cardToggle" type="button" role="switch" aria-checked="false" aria-label="Card disabled" disabled>
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.8a8 8 0 1 0 11.2 0"/></svg>
+      </button>
+    </nav>
 
-    <!-- Settings: slides in from the left -->
-    <aside class="drawer drawer-l" id="settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true" inert>
-      <header class="drawer-hd">
-        <h2 id="settingsTitle">Settings</h2>
-        <button class="drawer-x" type="button" data-close aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </header>
-      <div class="drawer-body">
-        <section class="me" aria-label="Profile">
-          <div class="avatar avatar-lg" id="setAvatar" aria-hidden="true"></div>
-          <div class="me-text">
-            <div class="me-name" id="setName"></div>
-            <div class="me-mail" id="setEmail"></div>
+    <!-- Settings popup: opens under the greeting, over the card and activity -->
+    <section class="pop" id="settings" role="dialog" aria-label="Settings" aria-hidden="true" inert>
+      <div class="pop-scroll">
+
+        <section class="apps" id="apps" aria-label="Apps">
+          <div class="apps-track" id="appsTrack"></div>
+          <div class="apps-empty" id="appsEmpty">
+            <div class="empty-ttl">Oops, Nothing found</div>
+            <p class="empty-sub">Apps you sign in to with your card will show up here.</p>
           </div>
+          <div class="apps-dots" id="appsDots" aria-hidden="true"></div>
         </section>
 
-        <button class="btn btn-dark logout" id="logoutBtn" type="button">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h14"/><path d="m14 3 4 4-4 4"/><path d="M20 17H6"/><path d="m10 13-4 4 4 4"/></svg>
-          Switch
-        </button>
-      </div>
-    </aside>
+        <section class="set" aria-labelledby="setTitle">
+          <h2 id="setTitle">Settings</h2>
+          <p class="set-sub">Apps can only ever see your nickname, photo, cover, bio, pronouns, age and email, and only when they ask. Everything else stays private.</p>
+          <form class="set-form" id="setForm" novalidate autocomplete="off"></form>
+          <p class="set-msg" id="setMsg" role="status" aria-live="polite" hidden></p>
+          <button class="btn btn-primary sm set-save" id="setSave" type="submit" form="setForm" disabled>Save changes</button>
+        </section>
 
-    <!-- Notifications: slides in from the right -->
-    <aside class="drawer drawer-r" id="notifs" role="dialog" aria-modal="true" aria-labelledby="notifsTitle" aria-hidden="true" inert>
-      <header class="drawer-hd">
-        <div class="drawer-ttl"><h2 id="notifsTitle">Notifications</h2></div>
-        <button class="drawer-x" type="button" data-close aria-label="Close notifications"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </header>
-      <div class="drawer-body">
-        <p class="empty" id="notifEmpty">Nothing new right now.</p>
+        <section class="upgrade" aria-label="Upgrade">
+          <div class="up-txt">
+            <div class="up-ttl">Upgrade</div>
+            <p class="up-sub">More for your Authcard. Coming soon.</p>
+          </div>
+          <div class="up-btn" aria-disabled="true">Upgrade</div>
+        </section>
+
+        <div class="pop-actions">
+          <button class="round" id="dlBtn" type="button" aria-label="Download your info as JSON" title="Download info (JSON)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+          </button>
+          <button class="round" id="ulBtn" type="button" aria-label="Upload your info from JSON" title="Upload info (JSON)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>
+          </button>
+          <button class="btn btn-dark logout" id="logoutBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h14"/><path d="m14 3 4 4-4 4"/><path d="M20 17H6"/><path d="m10 13-4 4 4 4"/></svg>
+            Switch
+          </button>
+          <input type="file" id="ulFile" accept="application/json,.json" hidden>
+        </div>
+        <p class="set-msg" id="ioMsg" role="status" aria-live="polite" hidden></p>
+
+        <nav class="pop-legal" aria-label="Legal">
+          <a class="text-link" href="/terms">Terms and Conditions</a>
+          <a class="text-link" href="/certificates">Certificates</a>
+          <a class="text-link" href="/policies">Rules and Policies</a>
+        </nav>
       </div>
-    </aside>
+    </section>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
