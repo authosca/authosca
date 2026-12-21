@@ -672,7 +672,6 @@
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
     toggle.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
-    $('hdStatus').textContent = on ? 'Card enabled' : 'Card disabled';
     document.querySelector('.card').classList.toggle('off', !on);
   }
 
