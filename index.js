@@ -644,7 +644,7 @@
       svg.setAttribute('aria-hidden', 'true');
       const p = document.createElementNS(NS, 'path');
       p.setAttribute('d', d);
-      p.setAttribute('fill', '#121514');
+      p.setAttribute('fill', '#171b1a');
       svg.appendChild(p);
       box.appendChild(svg);
       box.hidden = false;
