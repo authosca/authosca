@@ -560,7 +560,6 @@
   // =========================================================
   const actList = $('actList');
   const actEmpty = $('actEmpty');
-  const actCount = $('actCount');
   let actSig = '';
 
   function ago(iso) {
@@ -595,8 +594,6 @@
     });
     actList.replaceChildren(frag);
     actEmpty.hidden = list.length > 0;
-    actCount.hidden = list.length === 0;
-    actCount.textContent = String(list.length);
   }
 
   async function loadActivity() {
@@ -619,7 +616,6 @@
     appsSig = '';
     actList.replaceChildren();
     actEmpty.hidden = false;
-    actCount.hidden = true;
     renderApps([]);
   }
 
@@ -676,7 +672,6 @@
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
     toggle.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
-    $('cardState').textContent = on ? 'Enabled' : 'Disabled';
     $('hdStatus').textContent = on ? 'Card enabled' : 'Card disabled';
     document.querySelector('.card').classList.toggle('off', !on);
   }
