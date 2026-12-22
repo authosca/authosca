@@ -260,7 +260,7 @@ body.signed-in { overflow: hidden; }
 .gs-btn:disabled { opacity: 0.6; }
 .gs-btn-dark { background: var(--raise); color: var(--white-2); box-shadow: 0 0 0 1px var(--line) inset; }
 .consent { margin: 2px 0 0; font-size: 0.6875rem; color: var(--muted); text-align: justify; }
-.gs .gs-legal { justify-content: space-between; max-width: 440px; margin-inline: auto; }
+.gs .gs-legal { justify-content: space-between; gap: 4px; max-width: 440px; margin-inline: auto; padding-inline: var(--gutter); }
 .gs .hop, .gs .shade { animation: none; }
 
 .gs-legal {
@@ -272,6 +272,7 @@ body.signed-in { overflow: hidden; }
   padding: 12px 12px max(16px, env(safe-area-inset-bottom));
 }
 .gs-legal a { color: var(--muted); font-size: clamp(0.625rem, 2.7vw, 0.75rem); white-space: nowrap; text-underline-offset: 4px; }
+@media (max-width: 340px) { .gs .gs-legal a { font-size: 0.59375rem; } }
 
 .scrim { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.6); opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
 .scrim.open { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
@@ -394,6 +395,11 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .row-val.empty { color: rgba(206, 203, 203, 0.35); }
 .row:not(.opt)::after { content: "\203A"; color: var(--muted); }
 .opt[aria-pressed="true"]::after { content: "\2713"; }
+.edit-title { min-width: 0; }
+.edit-title h2 { font-size: 1.25rem; line-height: 22px; }
+.edit-title p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 18px; color: var(--muted); }
+.edit-title[hidden] { display: none; }
+#editSheet .sheet-hd h2 { font-size: 1.25rem; }
 .info-note { margin: 16px 6px 0; }
 .ask { padding: 4px 4px 0; animation: rise 0.25s var(--ease-out); }
 .ask h3 { margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--white); text-wrap: balance; }
@@ -438,10 +444,14 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 #profileSheet .sheet-body { padding-top: 16px; }
 #editSheet { z-index: 21; height: calc(100vh - 80px); height: calc(100dvh - 80px); }
 #editSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
-.info-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
+.info-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
 .info-card h3 { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
 .info-card p { max-width: 18em; margin: 6px 0 14px; font-size: 0.875rem; line-height: 1.45; color: rgba(16, 18, 17, 0.74); }
 .info-actions { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: auto; }
+.score { position: absolute; top: 19px; right: 19px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(var(--c, transparent) var(--p, 0%), rgba(16, 18, 17, 0.28) 0); }
+.score::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: #101211; }
+.score span { position: relative; font-size: 0.5625rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c, var(--white-2)); }
+.score i { margin: 0 1px; font-style: normal; font-weight: 400; font-size: 0.8em; opacity: 0.6; }
 .info-left { display: flex; gap: 10px; }
 .notify { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: #101211; color: var(--white-2); cursor: pointer; }
 .edit { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #101211; color: var(--white-2); font-size: 0.875rem; font-weight: 500; cursor: pointer; }

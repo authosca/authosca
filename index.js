@@ -88,17 +88,17 @@
   const MIN_AGE = 13;
 
   const FORM = [
-    { k: 'nickname', label: 'Nickname', q: 'What should we call you?', type: 'text', max: 30, shared: true },
+    { k: 'nickname', label: 'Nickname', q: 'What should we call you?', type: 'text', max: 30 },
     { k: 'legal_name', label: 'Legal name', q: 'What is your legal name?', type: 'text', max: 80 },
-    { k: 'birthday', label: 'Birthday', q: 'When is your birthday?', type: 'date', shared: 'age' },
-    { k: 'pronouns', label: 'Pronouns', q: 'Which pronouns do you use?', type: 'select', opts: OPT.pronouns, shared: true },
+    { k: 'birthday', label: 'Birthday', q: 'When is your birthday?', type: 'date' },
+    { k: 'pronouns', label: 'Pronouns', q: 'Which pronouns do you use?', type: 'select', opts: OPT.pronouns },
     { k: 'gender', label: 'Gender', q: 'What is your gender?', type: 'select', opts: OPT.gender },
     { k: 'sex', label: 'Sex', q: 'What is your sex?', type: 'select', opts: OPT.sex },
     { k: 'religion', label: 'Religion', q: 'What is your religion?', type: 'select', opts: OPT.religion },
     { k: 'languages', label: 'Languages', q: 'Which languages do you speak?', type: 'langs' },
-    { k: 'avatar_url', label: 'Photo', q: 'Add a link to your photo', type: 'url', shared: true },
-    { k: 'cover_url', label: 'Cover', q: 'Add a link to your cover', type: 'url', shared: true },
-    { k: 'bio', label: 'Bio', q: 'Describe yourself in a line', type: 'bio', max: 120, shared: true },
+    { k: 'avatar_url', label: 'Photo', q: 'Add a link to your photo', type: 'url' },
+    { k: 'cover_url', label: 'Cover', q: 'Add a link to your cover', type: 'url' },
+    { k: 'bio', label: 'Bio', q: 'Describe yourself in a line', type: 'bio', max: 120 },
     { k: 'home_address', label: 'Home', q: 'Where do you live?', type: 'text', max: 120 },
     { k: 'work_address', label: 'Work', q: 'Where do you work?', type: 'text', max: 120 },
   ];
@@ -108,6 +108,7 @@
     ['Addresses', ['home_address', 'work_address']],
   ];
   const KEYS = FORM.map((f) => f.k);
+  const WEIGHT = { nickname: 3, legal_name: 3, birthday: 2, avatar_url: 2 };
 
   const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M} .'\u2019-]*$/u;
   const ADDR_RE = /^[\p{L}\p{M}\p{N} ,.#'\u2019\/-]+$/u;
@@ -245,7 +246,21 @@
     });
   }
 
+  function paintScore() {
+    const total = FORM.length;
+    const filled = profile ? FORM.filter((f) => show(f)) : [];
+    const sum = (list) => list.reduce((n, f) => n + (WEIGHT[f.k] || 1), 0);
+    const ratio = sum(filled) / sum(FORM);
+    const done = filled.length;
+    const node = $('score');
+    node.style.setProperty('--p', ratio * 100 + '%');
+    node.style.setProperty('--c', profile ? 'hsl(' + Math.round(ratio * 125) + ' 75% 62%)' : 'var(--white-3)');
+    node.setAttribute('aria-label', profile ? done + ' of ' + total + ' details added' : 'Details added');
+    $('scoreText').textContent = profile ? done + '/' + total : '\u2013';
+  }
+
   function paintList() {
+    paintScore();
     FORM.forEach((f) => {
       const { btn, val } = rows[f.k];
       const text = profile ? show(f) : '';
@@ -264,7 +279,7 @@
     field = next;
     $('infoList').hidden = !!field;
     askView.hidden = !field;
-    $('setTitle').hidden = !!field;
+    $('editTitle').hidden = !!field;
     if (!field) {
       if (last) {
         $('editBody').scrollTop = 0;
@@ -276,7 +291,7 @@
 
     const f = byKey(field);
     const start = current(f.k);
-    const hint = f.shared === 'age' ? 'Apps only see your age.' : f.shared ? 'Apps can ask for this.' : 'Private. Apps never see it.';
+    const hint = f.k === 'birthday' ? 'Apps can ask for this or your age.' : 'Apps can ask for this.';
     const hintNode = $('askHint');
     const setHint = (extra) => { hintNode.textContent = extra ? hint + ' ' + extra : hint; };
     const changed = () => { askSave.disabled = saving || JSON.stringify(readValue()) === JSON.stringify(start); };
@@ -455,7 +470,7 @@
     showSheet(name);
     history.pushState({ sheet: name }, '');
     if (name === 'profile') loadActivity();
-    if (name === 'edit' && !profile) {
+    if (name !== 'card' && !profile) {
       loadFailed = false;
       paintList();
       loadProfile();

@@ -127,6 +127,7 @@
     <section class="sheet" id="profileSheet" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" inert>
       <div class="sheet-body">
         <div class="info-card">
+          <div class="score" id="score" role="img" aria-label="Details added"><span id="scoreText">&ndash;</span></div>
           <h3>Your Information</h3>
           <p>Manage your name, photo and the details apps can ask for.</p>
           <div class="info-actions">
@@ -144,13 +145,16 @@
     <section class="sheet" id="editSheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" inert>
       <header class="sheet-hd">
         <button class="round" type="button" data-close aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-        <h2 id="setTitle">Your Information</h2>
+        <div class="edit-title" id="editTitle">
+          <h2 id="setTitle">Your Information</h2>
+          <p>Tap a detail to add or change it.</p>
+        </div>
       </header>
       <div class="sheet-body" id="editBody">
         <div id="infoList">
           <p class="set-msg" id="infoMsg" role="status" hidden></p>
           <div id="infoGroups"></div>
-          <p class="set-sub info-note">Apps can only ever see your nickname, photo, cover, bio, pronouns, age and email, and only when they ask. Everything else stays private.</p>
+          <p class="set-sub info-note">Apps can ask for any of these details and your email. While your card is on, they get what they ask for.</p>
         </div>
         <form class="ask" id="askView" novalidate autocomplete="off" hidden>
           <h3 id="askTitle"></h3>
