@@ -552,7 +552,7 @@
     $('about').hidden = true;
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
-      const open = k === name || (k === 'profile' && (name === 'edit' || name === 'notif'));
+      const open = k === name || (k === 'profile' && name === 'edit');
       sheets[k].classList.toggle('open', open);
       sheets[k].toggleAttribute('inert', k !== name);
     });
@@ -563,7 +563,6 @@
       target.focus({ preventScroll: true });
     } else {
       if (opener) opener.focus({ preventScroll: true });
-      schedule();
     }
   }
   function openSheet(name) {
@@ -603,93 +602,9 @@
     showField(state.sheet === 'edit' ? state.field : null);
   });
 
-  const stage = $('stage');
-  const deck = $('deck');
-  const dots = $('dots');
-  const heroSlide = deck.firstElementChild;
-  const heroTitle = $('heroTitle');
-  const heroDesc = $('heroDesc');
-  const heroLink = $('heroLink');
-  const HERO = { title: heroTitle.textContent, desc: heroDesc.textContent };
-  let apps = [];
-  let appsSig = '';
-  let index = 0;
-  let autoTimer = null;
-  let downX = null;
-
+  const heroSlide = $('deck').firstElementChild;
   const isHttps = (s) => typeof s === 'string' && /^https:\/\//i.test(s);
   const pretty = (s) => String(s || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
-
-  function paintDeck() {
-    const total = deck.children.length;
-    [...deck.children].forEach((s, i) => {
-      let off = (i - index + total) % total;
-      if (off > total / 2) off -= total;
-      const pos = Math.abs(off) > 2 ? 'far' : String(off);
-      const old = s.dataset.pos;
-      s.classList.toggle('jump', old !== 'far' && pos !== 'far' && Math.abs(Number(old) - off) > 1);
-      s.dataset.pos = pos;
-    });
-    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === index % (apps.length + 1)));
-    const current = index % (apps.length + 1);
-    const a = current ? apps[current - 1] : null;
-    heroTitle.textContent = a ? a.name : HERO.title;
-    heroDesc.textContent = a ? a.description || 'No description provided.' : HERO.desc;
-    heroLink.hidden = !(a && isHttps(a.link));
-    if (!heroLink.hidden) {
-      heroLink.href = a.link;
-      heroLink.textContent = pretty(a.link);
-    }
-  }
-
-  function schedule(delay) {
-    clearTimeout(autoTimer);
-    if (!user || !apps.length || reduceMotion()) return;
-    if (index % (apps.length + 1) === 0 && heroSlide.classList.contains('qr-on')) return;
-    autoTimer = setTimeout(() => {
-      if (!document.hidden && !openName && downX === null) go(index + 1);
-      else schedule();
-    }, delay || (index % (apps.length + 1) ? 4000 : 6000));
-  }
-
-  function go(i, delay) {
-    const total = deck.children.length;
-    index = ((i % total) + total) % total;
-    paintDeck();
-    schedule(delay);
-  }
-
-  function renderApps(list) {
-    apps = list;
-    index = 0;
-    deck.replaceChildren(heroSlide);
-    dots.replaceChildren();
-    list.forEach((a, i) => {
-      const s = el('div', 'slide tile' + (i % 2 ? '' : ' light'));
-      s.dataset.pos = 'far';
-      s.append(el('b', null, Array.from(a.name || '?')[0].toUpperCase()), el('span', null, a.name));
-      deck.appendChild(s);
-    });
-    if (list.length) {
-      const set = [...deck.children];
-      while (deck.children.length < 5) set.forEach((s) => deck.appendChild(s.cloneNode(true)));
-    }
-    if (list.length) for (let i = 0; i <= list.length; i++) dots.appendChild(el('i'));
-    paintDeck();
-    schedule();
-  }
-
-  stage.addEventListener('pointerdown', (e) => { downX = e.clientX; });
-  stage.addEventListener('pointercancel', () => { downX = null; });
-  window.addEventListener('pointerup', (e) => {
-    if (downX === null) return;
-    const dx = e.clientX - downX;
-    downX = null;
-    if (!apps.length) return;
-    const side = e.target.closest ? e.target.closest('.slide') : null;
-    if (Math.abs(dx) > 35) go(index + (dx < 0 ? 1 : -1), 10000);
-    else if (side && (side.dataset.pos === '1' || side.dataset.pos === '-1')) go(index + Number(side.dataset.pos), 10000);
-  });
 
   const SCOPE_NAMES = {
     name: 'name', nickname: 'nickname', email: 'email', avatar: 'photo', cover: 'cover', bio: 'bio', pronouns: 'pronouns',
@@ -981,16 +896,9 @@
       if (r.status === 'pending' && !deadlines.has(r.id)) deadlines.set(r.id, Date.now() + (r.expires_in || 0) * 1000);
     });
     paintNotes();
-    const list = d.apps || [];
-    const sig = JSON.stringify(list.map((a) => [a.name, a.link, a.description]));
-    if (sig !== appsSig) {
-      appsSig = sig;
-      renderApps(list);
-    }
   }
 
   function resetActivity() {
-    appsSig = '';
     activitySeq++;
     requests = [];
     notices = [];
@@ -1002,7 +910,6 @@
     answering.clear();
     failures.clear();
     paintNotes();
-    renderApps([]);
   }
 
   // The logo gives way to the QR once loading is done and the card is on
@@ -1011,7 +918,6 @@
     const on = revealed && cardActive && !!$('cardQr').firstChild;
     heroSlide.classList.toggle('qr-on', on);
     $('cardQr').setAttribute('aria-hidden', String(!on));
-    schedule();
   }
 
   function showQr(text) {
