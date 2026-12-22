@@ -306,7 +306,6 @@
     const next = k && profile ? k : null;
     const last = field;
     field = next;
-    note($('ioMsg'), '');
     $('infoList').hidden = !!field;
     askView.hidden = !field;
     $('editTitle').hidden = !!field;
