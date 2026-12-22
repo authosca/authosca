@@ -499,3 +499,9 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .home .copy { position: absolute; top: calc(50% + var(--qr) * 0.35 + 18px); left: 0; right: 0; max-width: 440px; margin: 0 auto; padding-inline: var(--gutter); }
 @media (max-height: 700px) { .home { --qr: min(230px, 58vw, 19vh); } }
 @media (max-height: 560px) { .home .stage { position: relative; top: auto; translate: none; margin-inline: calc(var(--gutter) * -1); } .home .copy { position: static; margin-top: 4px; padding-inline: 0; } }
+.orbit { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 24 200; stroke-dashoffset: 25; opacity: 0; transition: opacity 0.4s ease; }
+.orbit-soft { stroke-width: 7; stroke-opacity: 0.55; filter: blur(6px); }
+.orbit-core { stroke-width: 1.5; filter: blur(0.6px); }
+.dock:has(.power[aria-checked="true"]) .orbit { opacity: 1; animation: orbit 3.2s linear infinite; }
+@keyframes orbit { to { stroke-dashoffset: -101; } }
+@media (prefers-reduced-motion: reduce) { .orbit { display: none; } }
