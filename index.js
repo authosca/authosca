@@ -38,12 +38,10 @@
   const POLL_MS = 4000;
 
   const root = document.documentElement;
-  const splash = $('splash');
   const MIN_SPLASH = 400;
   const MAX_SPLASH = 6000;
-  const showSplash = () => { splash.style.transition = ''; root.classList.add('splash-on'); };
+  const showSplash = () => root.classList.add('splash-on');
   const hideSplash = () => root.classList.remove('splash-on');
-  const hideSplashNow = () => { splash.style.transition = 'none'; root.classList.remove('splash-on'); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const displayName = () => {
@@ -196,7 +194,6 @@
   const form = $('setForm');
   const saveBtn = $('setSave');
   const setMsg = $('setMsg');
-  const ioMsg = $('ioMsg');
   const inputs = {};
   const langSel = new Set();
   let dirty = false;
@@ -362,95 +359,49 @@
     paintHeader();
   }
 
-  const FORMAT = 'authosca-profile';
-  const MAX_FILE = 16 * 1024;
-
-  $('dlBtn').addEventListener('click', () => {
-    note(ioMsg, '');
-    let p;
-    try { p = sanitize(readForm()); } catch (err) { note(ioMsg, 'Fix this first: ' + err.message, true); return; }
-    const out = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), profile: p };
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'authosca-info.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    note(ioMsg, 'Downloaded authosca-info.json');
-  });
-
-  const ulFile = $('ulFile');
-  $('ulBtn').addEventListener('click', () => ulFile.click());
-  ulFile.addEventListener('change', async () => {
-    const f = ulFile.files && ulFile.files[0];
-    ulFile.value = '';
-    if (!f) return;
-    note(ioMsg, '');
-    try {
-      if (!/\.json$/i.test(f.name) && f.type !== 'application/json') throw new Error('Choose a .json file.');
-      if (f.size > MAX_FILE) throw new Error('That file is too large.');
-      let data;
-      try { data = JSON.parse(await f.text()); } catch (_) { throw new Error('That file is not valid JSON.'); }
-      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Unexpected file format.');
-      const top = Object.keys(data);
-      if (top.some((k) => !['format', 'version', 'exported_at', 'profile'].includes(k))) throw new Error('Unexpected file format.');
-      if (data.format !== FORMAT || data.version !== 1) throw new Error('This is not an Authosca info file.');
-      const clean = sanitize(data.profile);
-      fillForm(clean);
-      markDirty(true);
-      note(ioMsg, 'Imported. Review it, then tap Save changes.');
-    } catch (err) {
-      note(ioMsg, err.message, true);
-    }
-  });
-
-  const sheets = { card: $('cardSheet'), info: $('infoSheet') };
+  const sheets = { card: $('cardSheet'), profile: $('profileSheet'), edit: $('editSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
   let opener = null;
 
   function showSheet(name) {
-    opener = document.activeElement;
+    if (name === openName) return;
+    if (!openName) opener = document.activeElement;
     openName = name;
-    sheets[name].removeAttribute('inert');
-    sheets[name].classList.add('open');
-    scrim.classList.add('open');
-    home.setAttribute('inert', '');
-    sheets[name].querySelector('[data-close]').focus({ preventScroll: true });
-  }
-  function hideSheet() {
-    if (!openName) return;
-    sheets[openName].classList.remove('open');
-    sheets[openName].setAttribute('inert', '');
-    scrim.classList.remove('open');
-    home.removeAttribute('inert');
-    openName = null;
-    if (opener) opener.focus({ preventScroll: true });
-    schedule();
+    Object.keys(sheets).forEach((k) => {
+      const open = k === name || (k === 'profile' && name === 'edit');
+      sheets[k].classList.toggle('open', open);
+      sheets[k].toggleAttribute('inert', k !== name);
+    });
+    scrim.classList.toggle('open', !!name);
+    home.toggleAttribute('inert', !!name);
+    if (name) {
+      const target = sheets[name].querySelector('[data-close]') || sheets[name];
+      target.focus({ preventScroll: true });
+    } else {
+      if (opener) opener.focus({ preventScroll: true });
+      schedule();
+    }
   }
   function openSheet(name) {
-    if (!user || openName) return;
+    if (!user) return;
     showSheet(name);
     history.pushState({ sheet: name }, '');
-    if (name === 'card') { if (cardId) loadActivity(); else loadCard(); }
+    if (name === 'profile') loadActivity();
   }
   function closeSheet() {
     if (!openName) return;
     if (history.state && history.state.sheet) history.back();
-    else hideSheet();
+    else showSheet(null);
   }
   $('cardBtn').addEventListener('click', () => openSheet('card'));
-  $('profileBtn').addEventListener('click', () => openSheet('info'));
+  $('profileBtn').addEventListener('click', () => openSheet('profile'));
+  $('editBtn').addEventListener('click', () => openSheet('edit'));
   scrim.addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
-  window.addEventListener('popstate', hideSheet);
-
-  document.querySelectorAll('[data-art]').forEach((n) => n.appendChild($('artTpl').content.cloneNode(true)));
+  window.addEventListener('popstate', () => showSheet(user && history.state ? history.state.sheet || null : null));
 
   const stage = $('stage');
   const deck = $('deck');
@@ -470,17 +421,18 @@
   const pretty = (s) => String(s || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
   function paintDeck() {
-    const total = apps.length + 1;
+    const total = deck.children.length;
     [...deck.children].forEach((s, i) => {
       let off = (i - index + total) % total;
       if (off > total / 2) off -= total;
-      const pos = Math.abs(off) > 1 ? 'far' : String(off);
+      const pos = Math.abs(off) > 2 ? 'far' : String(off);
       const old = s.dataset.pos;
       s.classList.toggle('jump', old !== 'far' && pos !== 'far' && Math.abs(Number(old) - off) > 1);
       s.dataset.pos = pos;
     });
-    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === index));
-    const a = index ? apps[index - 1] : null;
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === index % (apps.length + 1)));
+    const current = index % (apps.length + 1);
+    const a = current ? apps[current - 1] : null;
     heroTitle.textContent = a ? a.name : HERO.title;
     heroDesc.textContent = a ? a.description || 'No description provided.' : HERO.desc;
     heroLink.hidden = !(a && isHttps(a.link));
@@ -496,11 +448,11 @@
     autoTimer = setTimeout(() => {
       if (!document.hidden && !openName && downX === null) go(index + 1);
       else schedule();
-    }, delay || (index ? 5000 : 10000));
+    }, delay || (index % (apps.length + 1) ? 4000 : 6000));
   }
 
   function go(i, delay) {
-    const total = apps.length + 1;
+    const total = deck.children.length;
     index = ((i % total) + total) % total;
     paintDeck();
     schedule(delay);
@@ -517,6 +469,10 @@
       s.append(el('b', null, Array.from(a.name || '?')[0].toUpperCase()), el('span', null, a.name));
       deck.appendChild(s);
     });
+    if (list.length) {
+      const set = [...deck.children];
+      while (deck.children.length < 5) set.forEach((s) => deck.appendChild(s.cloneNode(true)));
+    }
     if (list.length) for (let i = 0; i <= list.length; i++) dots.appendChild(el('i'));
     paintDeck();
     schedule();
@@ -534,50 +490,11 @@
     else if (side && (side.dataset.pos === '1' || side.dataset.pos === '-1')) go(index + Number(side.dataset.pos), 10000);
   });
 
-  const actList = $('actList');
-  const actEmpty = $('actEmpty');
-  let actSig = '';
-
-  function ago(iso) {
-    const t = Date.parse(iso);
-    if (isNaN(t)) return '';
-    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-    if (s < 45) return 'Just now';
-    const m = Math.round(s / 60);
-    if (m < 60) return m + 'm ago';
-    const h = Math.round(m / 60);
-    if (h < 24) return h + 'h ago';
-    const d = Math.round(h / 24);
-    if (d < 7) return d + 'd ago';
-    return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  }
-
-  function renderActivity(list) {
-    const sig = JSON.stringify(list.map((r) => [r.id, r.status])) + '|' + Math.floor(Date.now() / 60000);
-    if (sig === actSig) return;
-    actSig = sig;
-    const frag = document.createDocumentFragment();
-    list.forEach((r) => {
-      const blocked = r.status !== 'approved';
-      const li = el('li', 'act-item' + (blocked ? ' blocked' : ''));
-      const ic = el('div', 'act-ic', Array.from(r.app_name || '?')[0].toUpperCase());
-      ic.setAttribute('aria-hidden', 'true');
-      const txt = el('div', 'act-txt');
-      txt.appendChild(el('div', 'act-app', r.app_name));
-      txt.appendChild(el('div', 'act-sub', [pretty(r.origin) || r.ip || 'Unknown location', ago(r.created_at)].filter(Boolean).join(' \u00b7 ')));
-      li.append(ic, txt, el('span', 'act-tag', blocked ? 'Blocked' : 'Signed in'));
-      frag.appendChild(li);
-    });
-    actList.replaceChildren(frag);
-    actEmpty.hidden = list.length > 0;
-  }
-
   async function loadActivity() {
     if (!user) return;
     const uid = user.id;
     const d = await call('activity');
     if (!user || user.id !== uid || d.error) return;
-    renderActivity(d.activity || []);
     const list = d.apps || [];
     const sig = JSON.stringify(list.map((a) => [a.name, a.link, a.description]));
     if (sig !== appsSig) {
@@ -587,10 +504,7 @@
   }
 
   function resetActivity() {
-    actSig = '';
     appsSig = '';
-    actList.replaceChildren();
-    actEmpty.hidden = false;
     renderApps([]);
   }
 
@@ -629,7 +543,6 @@
     const d = await call('card');
     if (!user || user.id !== uid) return;
     if (d.error) {
-      $('stateSub').textContent = 'Couldn\u2019t load your card. Close and reopen to retry.';
       showQr(null);
       return;
     }
@@ -643,9 +556,7 @@
   function setActive(on) {
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
-    $('stateTtl').textContent = on ? 'Card enabled' : 'Card disabled';
-    $('stateSub').textContent = !cardId ? 'Loading your card\u2026' : on ? 'Apps can sign you in.' : 'Sign-ins are blocked.';
-    document.querySelector('.card').classList.toggle('off', !on);
+    $('cardBtn').disabled = !cardId || !on;
   }
 
   async function flipCard() {
@@ -663,7 +574,11 @@
 
   function startPolling() {
     stopPolling();
-    timer = setInterval(() => { if (!document.hidden && openName !== 'info') loadActivity(); }, POLL_MS);
+    timer = setInterval(() => {
+      if (document.hidden || openName === 'edit') return;
+      if (cardId) loadActivity();
+      else loadCard();
+    }, POLL_MS);
   }
   function stopPolling() {
     if (timer) clearInterval(timer);
@@ -721,7 +636,6 @@
     fillForm({});
     markDirty(false);
     note(setMsg, '');
-    note(ioMsg, '');
 
     const name = displayName();
     $('hdName').textContent = name;
@@ -735,7 +649,7 @@
       const isNew = !user || user.id !== session.user.id;
       user = session.user;
       if (isNew) {
-        closeSheet();
+        showSheet(null);
         showSplash();
         const avatarReady = render();
         window.scrollTo(0, 0);
@@ -754,12 +668,12 @@
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
     } else {
-      closeSheet();
+      showSheet(null);
       user = null;
       profile = null;
       stopPolling();
       resetActivity();
-      hideSplashNow();
+      hideSplash();
       body.classList.remove('signed-in');
       providerBtns.forEach((b) => { b.disabled = false; });
     }
