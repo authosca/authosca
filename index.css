@@ -499,8 +499,8 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .home .copy { position: absolute; top: calc(50% + var(--qr) * 0.35 + 18px); left: 0; right: 0; max-width: 440px; margin: 0 auto; padding-inline: var(--gutter); }
 @media (max-height: 700px) { .home { --qr: min(230px, 58vw, 19vh); } }
 @media (max-height: 560px) { .home .stage { position: relative; top: auto; translate: none; margin-inline: calc(var(--gutter) * -1); } .home .copy { position: static; margin-top: 4px; padding-inline: 0; } }
-.orbit { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 0.01 200; stroke-dashoffset: 1; opacity: 0; transition: opacity 0.4s ease; }
-.orbit-soft { stroke-width: 30; stroke-opacity: 0.8; filter: blur(12px); }
+.orbit { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 22 200; stroke-dashoffset: 27; opacity: 0; transition: opacity 0.4s ease; }
+.orbit-soft { stroke-width: 11; stroke-opacity: 0.75; filter: blur(7px); }
 .dock:has(.power[aria-checked="true"]) .orbit { opacity: 1; animation: orbit 4.5s linear infinite; }
-@keyframes orbit { to { stroke-dashoffset: -101; } }
+@keyframes orbit { to { stroke-dashoffset: -105; } }
 @media (prefers-reduced-motion: reduce) { .orbit { display: none; } }
