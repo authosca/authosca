@@ -549,6 +549,7 @@
     if (name === openName) return;
     if (!openName) opener = document.activeElement;
     openName = name;
+    $('about').hidden = true;
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
       const open = k === name || (k === 'profile' && (name === 'edit' || name === 'notif'));
@@ -585,6 +586,11 @@
   $('editBtn').addEventListener('click', () => openSheet('edit'));
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
+  $('setProfile').addEventListener('click', () => openSheet('edit'));
+  $('setSwitch').addEventListener('click', () => $('logoutBtn').click());
+  $('setUpgrade').addEventListener('click', (e) => { e.target.textContent = 'Coming soon'; });
+  $('infoBtn').addEventListener('click', () => { $('about').hidden = false; });
+  $('about').addEventListener('click', (e) => { if (e.target === $('about')) $('about').hidden = true; });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
     if (!$('askLayer').classList.contains('open')) closeSheet();
@@ -1111,11 +1117,14 @@
     if (!user) return;
     const name = displayName();
     $('hdName').textContent = name;
+    $('setNick').textContent = (profile && profile.nickname) || name;
+    $('setLegal').textContent = (profile && profile.legal_name) || 'Add your legal name';
     const url = (profile && profile.avatar_url) || oauthAvatar;
     const key = name + '|' + url;
     if (key !== lastAvatar) {
       lastAvatar = key;
       paintAvatar($('avatar'), name, url);
+      paintAvatar($('setAv'), name, url);
     }
   }
 
@@ -1138,6 +1147,9 @@
     const name = displayName();
     $('hdName').textContent = name;
     lastAvatar = name + '|' + oauthAvatar;
+    $('setNick').textContent = (profile && profile.nickname) || name;
+    $('setLegal').textContent = (profile && profile.legal_name) || 'Add your legal name';
+    paintAvatar($('setAv'), name, oauthAvatar);
     return paintAvatar($('avatar'), name, oauthAvatar);
   }
 

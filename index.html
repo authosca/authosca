@@ -96,32 +96,28 @@
         </div>
         <div class="dots" id="dots" aria-hidden="true"></div>
         </main>
-
-      <nav class="gs-legal" aria-label="Legal">
-      <a class="text-link" href="/T&amp;C">Terms &amp; Conditions</a>
-      <a class="text-link" href="/C&amp;L">Copyrights &amp; Licenses</a>
-      <a class="text-link" href="/R&amp;P">Rules &amp; Policies</a>
-    </nav>
     </div>
 
     <div class="scrim" id="scrim"></div>
 
     <section class="sheet" id="profileSheet" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" inert>
+      <header class="set-top">
+        <button class="round" type="button" data-close aria-label="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button class="round" type="button" id="infoBtn" aria-label="About"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 8.6h2.6V17h-2.6zM12 6.2a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2z"/></svg></button>
+      </header>
       <div class="sheet-body">
-        <div class="info-card">
-          <div class="score" id="score" role="img" aria-label="Details added"><span id="scoreText">&ndash;</span></div>
-          <h3>Your Information</h3>
-          <p>Manage your name, photo and the details apps can ask for.</p>
-          <div class="info-actions">
-            <div class="info-left">
-              <!-- Guidelines also covers Courses & Tutorials and Certificates. -->
-              <a class="notify" href="/Guidelines" aria-label="Guidelines" title="Guidelines"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z"/><path d="M12 6.5v13"/></svg></a>
-              <button class="notify" id="notifBtn" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-controls="notifSheet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg></button>
-            </div>
-            <button class="edit" id="editBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.500 6.500 4 4"/></svg>Edit</button>
-          </div>
+        <button class="set-me" id="setProfile" type="button"><span class="avatar" id="setAv" aria-hidden="true"></span><span><b id="setNick"></b><small id="setLegal"></small></span></button>
+        <div class="set-up"><h3>Want more from Authosca?</h3><p>Upgrade for more features.</p><button class="btn btn-primary" id="setUpgrade" type="button">Upgrade</button></div>
+        <div class="sg near">
+          <button class="sr-row" id="editBtn" type="button"><span>Your Information</span><span class="score" id="score" role="img" aria-label="Details added"><span id="scoreText">&ndash;</span></span></button>
+          <button class="sr-row" id="notifBtn" type="button"><span>Notifications</span></button>
+        </div>
+        <div class="sg">
+          <a class="sr-row" href="/Guidelines"><span>Guidelines</span></a>
+          <button class="sr-row" id="setSwitch" type="button"><span>Switch account</span></button>
         </div>
       </div>
+      <div class="about" id="about" hidden><div class="about-box"><nav aria-label="Legal"><a href="/T&amp;C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Terms &amp; Conditions</a><a href="/C&amp;L"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Copyrights &amp; Licenses</a><a href="/R&amp;P"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Rules &amp; Policies</a><a href="/Guidelines"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Guidelines</a></nav><p><span>Version: A1.00</span><span>Changes: 00/00/00</span></p></div></div>
     </section>
 
     <section class="sheet" id="editSheet" role="dialog" aria-modal="true" aria-labelledby="setTitle" inert>
