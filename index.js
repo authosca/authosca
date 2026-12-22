@@ -88,19 +88,24 @@
   const MIN_AGE = 13;
 
   const FORM = [
-    { k: 'legal_name', label: 'Legal name', type: 'text', max: 80, ac: 'name' },
-    { k: 'nickname', label: 'Nickname', type: 'text', max: 30, ac: 'nickname' },
-    { k: 'birthday', label: 'Birthday', type: 'date' },
-    { k: 'sex', label: 'Sex', type: 'select', opts: OPT.sex, half: true },
-    { k: 'pronouns', label: 'Pronouns', type: 'select', opts: OPT.pronouns, half: true },
-    { k: 'gender', label: 'Gender', type: 'select', opts: OPT.gender, half: true },
-    { k: 'religion', label: 'Religion', type: 'select', opts: OPT.religion, half: true },
-    { k: 'home_address', label: 'Home address', type: 'text', max: 120, ac: 'street-address' },
-    { k: 'work_address', label: 'Work address', type: 'text', max: 120 },
-    { k: 'languages', label: 'Languages', type: 'langs' },
-    { k: 'avatar_url', label: 'Photo link', type: 'url' },
-    { k: 'cover_url', label: 'Cover link', type: 'url' },
-    { k: 'bio', label: 'Bio', type: 'bio', max: 120 },
+    { k: 'nickname', label: 'Nickname', q: 'What should we call you?', type: 'text', max: 30, shared: true },
+    { k: 'legal_name', label: 'Legal name', q: 'What is your legal name?', type: 'text', max: 80 },
+    { k: 'birthday', label: 'Birthday', q: 'When is your birthday?', type: 'date', shared: 'age' },
+    { k: 'pronouns', label: 'Pronouns', q: 'Which pronouns do you use?', type: 'select', opts: OPT.pronouns, shared: true },
+    { k: 'gender', label: 'Gender', q: 'What is your gender?', type: 'select', opts: OPT.gender },
+    { k: 'sex', label: 'Sex', q: 'What is your sex?', type: 'select', opts: OPT.sex },
+    { k: 'religion', label: 'Religion', q: 'What is your religion?', type: 'select', opts: OPT.religion },
+    { k: 'languages', label: 'Languages', q: 'Which languages do you speak?', type: 'langs' },
+    { k: 'avatar_url', label: 'Photo', q: 'Add a link to your photo', type: 'url', shared: true },
+    { k: 'cover_url', label: 'Cover', q: 'Add a link to your cover', type: 'url', shared: true },
+    { k: 'bio', label: 'Bio', q: 'Describe yourself in a line', type: 'bio', max: 120, shared: true },
+    { k: 'home_address', label: 'Home', q: 'Where do you live?', type: 'text', max: 120 },
+    { k: 'work_address', label: 'Work', q: 'Where do you work?', type: 'text', max: 120 },
+  ];
+  const GROUPS = [
+    ['About you', ['nickname', 'legal_name', 'birthday', 'pronouns', 'gender', 'sex', 'religion', 'languages']],
+    ['Profile', ['avatar_url', 'cover_url', 'bio']],
+    ['Addresses', ['home_address', 'work_address']],
   ];
   const KEYS = FORM.map((f) => f.k);
 
@@ -191,171 +196,229 @@
     };
   }
 
-  const form = $('setForm');
-  const saveBtn = $('setSave');
-  const setMsg = $('setMsg');
-  const inputs = {};
-  const langSel = new Set();
-  let dirty = false;
-  let ageLabel = null;
-  let bioCount = null;
-  let langCount = null;
+  const askView = $('askView');
+  const askBody = $('askBody');
+  const askSave = $('askSave');
+  const askMsg = $('askMsg');
+  const rows = {};
+  let field = null;
+  let readValue = null;
+  let saving = false;
+  let loadFailed = false;
 
-  const note = (node, text, isErr) => {
+  const note = (node, text) => {
     node.textContent = text || '';
-    node.classList.toggle('err', !!isErr);
     node.hidden = !text;
   };
-  function markDirty(on) {
-    dirty = on;
-    saveBtn.disabled = !on;
-  }
-  function refreshAge() {
-    const v = inputs.birthday.value;
-    let txt = '';
-    try { if (v) txt = 'Age ' + ageOf(vBirthday(v)); } catch (_) {}
-    ageLabel.textContent = txt;
-  }
-  function refreshLangs() {
-    form.querySelectorAll('.chip').forEach((c) => {
-      const on = langSel.has(c.dataset.code);
-      c.setAttribute('aria-pressed', String(on));
-      c.disabled = !on && langSel.size >= MAX_LANGS;
-    });
-    langCount.textContent = langSel.size + '/' + MAX_LANGS;
+  const byKey = (k) => FORM.find((f) => f.k === k);
+  const current = (k) => (k === 'languages' ? profile[k] || [] : profile[k] || '');
+  const nameIn = (list, v) => (list.find((o) => o[0] === v) || [v, v])[1];
+
+  function show(f) {
+    const v = current(f.k);
+    if (!v.length) return '';
+    if (f.type === 'select') return nameIn(f.opts, v);
+    if (f.type === 'langs') return v.map((l) => nameIn(LANGS, l)).join(', ');
+    if (f.type === 'url') return 'Added';
+    if (f.type === 'date') return new Date(v + 'T00:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
+    return v;
   }
 
-  function buildForm() {
-    const now = new Date();
-    const max = new Date(now.getFullYear() - MIN_AGE, now.getMonth(), now.getDate());
-    const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-
-    FORM.forEach((f) => {
-      const wrap = el('div', 'fld' + (f.half ? ' half' : ''));
-      const hd = el('div', 'fld-hd');
-      const lab = el('label', null, f.label);
-      const id = 'f_' + f.k;
-      lab.htmlFor = id;
-      hd.appendChild(lab);
-      const aside = el('b');
-      hd.appendChild(aside);
-      wrap.appendChild(hd);
-
-      let input;
-      if (f.type === 'select') {
-        input = el('select', 'in');
-        input.appendChild(new Option('Prefer not to say', ''));
-        f.opts.forEach(([v, l]) => input.appendChild(new Option(l, v)));
-      } else if (f.type === 'langs') {
-        lab.removeAttribute('for');
-        aside.textContent = '';
-        langCount = aside;
-        input = el('div', 'chips');
-        input.setAttribute('role', 'group');
-        input.setAttribute('aria-label', 'Languages');
-        LANGS.forEach(([code, name]) => {
-          const c = el('button', 'chip', name);
-          c.type = 'button';
-          c.dataset.code = code;
-          c.setAttribute('aria-pressed', 'false');
-          c.addEventListener('click', () => {
-            if (langSel.has(code)) langSel.delete(code);
-            else if (langSel.size < MAX_LANGS) langSel.add(code);
-            refreshLangs();
-            markDirty(true);
-          });
-          input.appendChild(c);
+  function buildList() {
+    GROUPS.forEach(([title, keys]) => {
+      const grp = el('div', 'grp');
+      keys.forEach((k) => {
+        const btn = el('button', 'row');
+        btn.type = 'button';
+        const val = el('span', 'row-val');
+        btn.append(el('span', null, byKey(k).label), val);
+        btn.addEventListener('click', () => {
+          history.pushState({ sheet: 'edit', field: k }, '');
+          showField(k);
         });
-      } else if (f.type === 'bio') {
-        input = el('textarea', 'in');
-        input.maxLength = f.max;
-        input.rows = 3;
-        input.placeholder = 'A short line about you (no links)';
-        bioCount = aside;
-      } else {
-        input = el('input', 'in');
-        input.type = f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text';
-        if (f.max) input.maxLength = f.max;
-        if (f.type === 'date') { input.min = '1900-01-01'; input.max = iso(max); ageLabel = aside; }
-        if (f.type === 'url') { input.placeholder = 'https://'; input.inputMode = 'url'; }
-        input.autocomplete = 'off';
-        input.spellcheck = false;
-      }
-      if (f.type !== 'langs') { input.id = id; input.name = f.k; }
-      inputs[f.k] = input;
-      wrap.appendChild(input);
-      form.appendChild(wrap);
-
-      if (f.type !== 'langs') {
-        const onChange = () => {
-          input.classList.remove('bad');
-          if (f.k === 'birthday') refreshAge();
-          if (f.type === 'bio') bioCount.textContent = clen(input.value) + '/' + f.max;
-          markDirty(true);
-        };
-        input.addEventListener('input', onChange);
-        input.addEventListener('change', onChange);
-      }
+        rows[k] = { btn, val };
+        grp.appendChild(btn);
+      });
+      $('infoGroups').append(el('h3', 'grp-title', title), grp);
     });
-    bioCount.textContent = '0/120';
-    refreshLangs();
   }
 
-  function fillForm(p) {
-    KEYS.forEach((k) => {
-      if (k === 'languages') {
-        langSel.clear();
-        (p.languages || []).forEach((l) => langSel.add(l));
-        refreshLangs();
-        return;
-      }
-      inputs[k].value = p[k] == null ? '' : p[k];
-      inputs[k].classList.remove('bad');
+  function paintList() {
+    FORM.forEach((f) => {
+      const { btn, val } = rows[f.k];
+      const text = profile ? show(f) : '';
+      btn.disabled = !profile;
+      val.textContent = profile ? text || 'Add' : '';
+      val.classList.toggle('empty', !text);
     });
-    bioCount.textContent = clen(inputs.bio.value) + '/120';
-    refreshAge();
+    const msg = $('infoMsg');
+    msg.classList.toggle('err', loadFailed);
+    note(msg, profile ? '' : loadFailed ? "Couldn't load your info. Go back and try again." : 'Loading\u2026');
   }
 
-  function readForm() {
-    const p = {};
-    KEYS.forEach((k) => { p[k] = k === 'languages' ? [...langSel] : inputs[k].value; });
-    return p;
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!dirty || !user) return;
-    note(setMsg, '');
-    let clean;
-    try {
-      clean = sanitize(readForm());
-    } catch (err) {
-      note(setMsg, err.message, true);
+  function showField(k) {
+    const next = k && profile ? k : null;
+    const last = field;
+    field = next;
+    $('infoList').hidden = !!field;
+    askView.hidden = !field;
+    $('setTitle').hidden = !!field;
+    if (!field) {
+      if (last) {
+        $('editBody').scrollTop = 0;
+        if (openName === 'edit') rows[last].btn.focus({ preventScroll: true });
+        rows[last].btn.scrollIntoView({ block: 'nearest' });
+      }
       return;
     }
-    saveBtn.disabled = true;
+
+    const f = byKey(field);
+    const start = current(f.k);
+    const hint = f.shared === 'age' ? 'Apps only see your age.' : f.shared ? 'Apps can ask for this.' : 'Private. Apps never see it.';
+    const hintNode = $('askHint');
+    const setHint = (extra) => { hintNode.textContent = extra ? hint + ' ' + extra : hint; };
+    const changed = () => { askSave.disabled = saving || JSON.stringify(readValue()) === JSON.stringify(start); };
+    let focus = null;
+
+    $('askTitle').textContent = f.q;
+    $('editBody').scrollTop = 0;
+    askBody.replaceChildren();
+    askBody.inert = false;
+    note(askMsg, '');
+    setHint('');
+    askSave.hidden = f.type === 'select';
+
+    if (f.type === 'select') {
+      const grp = el('div', 'grp');
+      f.opts.concat([['', 'Prefer not to say']]).forEach(([v, l]) => {
+        const b = el('button', 'row opt', l);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(v === start));
+        b.addEventListener('click', () => saveField(f.k, v));
+        grp.appendChild(b);
+        if (v === start) focus = b;
+      });
+      readValue = () => start;
+      askBody.appendChild(grp);
+    } else if (f.type === 'langs') {
+      const picked = new Set(start);
+      const chips = el('div', 'chips');
+      chips.setAttribute('role', 'group');
+      chips.setAttribute('aria-label', f.label);
+      const paint = () => {
+        [...chips.children].forEach((c) => {
+          const on = picked.has(c.dataset.code);
+          c.setAttribute('aria-pressed', String(on));
+          c.disabled = !on && picked.size >= MAX_LANGS;
+        });
+        setHint(picked.size + '/' + MAX_LANGS);
+      };
+      readValue = () => [...picked];
+      LANGS.forEach(([code, name]) => {
+        const c = el('button', 'chip', name);
+        c.type = 'button';
+        c.dataset.code = code;
+        c.addEventListener('click', () => {
+          if (!picked.delete(code) && picked.size < MAX_LANGS) picked.add(code);
+          paint();
+          changed();
+        });
+        chips.appendChild(c);
+      });
+      paint();
+      askBody.appendChild(chips);
+    } else {
+      const input = el(f.type === 'bio' ? 'textarea' : 'input', 'in');
+      input.setAttribute('aria-labelledby', 'askTitle');
+      input.autocomplete = 'off';
+      input.spellcheck = f.type === 'bio';
+      if (f.type !== 'bio') input.type = f.type;
+      if (f.max) input.maxLength = f.max;
+      if (f.type === 'url') input.placeholder = 'https://';
+      if (f.type === 'date') {
+        const now = new Date();
+        const max = new Date(now.getFullYear() - MIN_AGE, now.getMonth(), now.getDate());
+        input.min = '1900-01-01';
+        input.max = max.getFullYear() + '-' + String(max.getMonth() + 1).padStart(2, '0') + '-' + String(max.getDate()).padStart(2, '0');
+      }
+      input.value = start;
+      const extra = () => {
+        if (f.type === 'bio') setHint(clen(input.value) + '/' + f.max);
+        if (f.type === 'date') {
+          try { setHint(input.value ? 'Age ' + ageOf(vBirthday(input.value)) + '.' : ''); } catch (_) { setHint(''); }
+        }
+      };
+      readValue = () => (input.validity.badInput ? null : input.value);
+      input.addEventListener('input', () => {
+        input.classList.remove('bad');
+        note(askMsg, '');
+        extra();
+        changed();
+      });
+      extra();
+      askBody.appendChild(input);
+      focus = input;
+    }
+    changed();
+    (focus || askBody.querySelector('button')).focus({ preventScroll: true });
+  }
+
+  async function saveField(k, value) {
+    if (saving || !user || !profile) return;
+    if (value === null) {
+      note(askMsg, 'Finish the date first.');
+      return;
+    }
+    if (JSON.stringify(value) === JSON.stringify(current(k))) {
+      history.back();
+      return;
+    }
+    let clean;
+    try {
+      const all = {};
+      KEYS.forEach((key) => { all[key] = profile[key]; });
+      all[k] = value;
+      clean = sanitize(all);
+    } catch (err) {
+      note(askMsg, err.message);
+      return;
+    }
+    saving = true;
+    askSave.disabled = true;
+    askBody.inert = true;
+    note(askMsg, '');
     const uid = user.id;
     const d = await call('profile_set', { profile: clean });
+    saving = false;
+    askBody.inert = false;
     if (!user || user.id !== uid) return;
     if (d.error) {
-      note(setMsg, d.error, true);
-      saveBtn.disabled = false;
+      if (field === k) {
+        note(askMsg, d.error);
+        askSave.disabled = false;
+      }
       return;
     }
     profile = d.profile;
-    fillForm(profile);
-    markDirty(false);
-    note(setMsg, 'Saved.');
+    paintList();
     paintHeader();
+    $('infoLive').textContent = byKey(k).label + ' saved.';
+    if (field === k) history.back();
+  }
+
+  askView.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (field && !askSave.hidden && !askSave.disabled) saveField(field, readValue());
   });
 
   async function loadProfile() {
     if (!user) return;
     const uid = user.id;
     const d = await call('profile');
-    if (!user || user.id !== uid || d.error) return;
-    profile = d.profile;
-    if (!dirty) fillForm(profile);
+    if (!user || user.id !== uid) return;
+    loadFailed = !!d.error && !profile;
+    if (!d.error) profile = d.profile || {};
+    paintList();
     paintHeader();
   }
 
@@ -369,6 +432,7 @@
     if (name === openName) return;
     if (!openName) opener = document.activeElement;
     openName = name;
+    if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
       const open = k === name || (k === 'profile' && name === 'edit');
       sheets[k].classList.toggle('open', open);
@@ -389,6 +453,11 @@
     showSheet(name);
     history.pushState({ sheet: name }, '');
     if (name === 'profile') loadActivity();
+    if (name === 'edit' && !profile) {
+      loadFailed = false;
+      paintList();
+      loadProfile();
+    }
   }
   function closeSheet() {
     if (!openName) return;
@@ -401,7 +470,11 @@
   scrim.addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
-  window.addEventListener('popstate', () => showSheet(user && history.state ? history.state.sheet || null : null));
+  window.addEventListener('popstate', () => {
+    const state = (user && history.state) || {};
+    showSheet(state.sheet || null);
+    showField(state.sheet === 'edit' ? state.field : null);
+  });
 
   const stage = $('stage');
   const deck = $('deck');
@@ -633,9 +706,9 @@
     showQr(null);
     setActive(false);
     resetActivity();
-    fillForm({});
-    markDirty(false);
-    note(setMsg, '');
+    loadFailed = false;
+    showField(null);
+    paintList();
 
     const name = displayName();
     $('hdName').textContent = name;
@@ -703,7 +776,7 @@
     if (e.persisted) providerBtns.forEach((b) => { b.disabled = false; });
   });
 
-  buildForm();
+  buildList();
 
   if (sb) {
     sb.auth.onAuthStateChange((_event, session) => apply(session));

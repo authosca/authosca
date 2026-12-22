@@ -146,16 +146,21 @@
         <button class="round" type="button" data-close aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
         <h2 id="setTitle">Your Information</h2>
       </header>
-      <div class="sheet-body">
-        <p class="set-sub">Apps can only ever see your nickname, photo, cover, bio, pronouns, age and email, and only when they ask. Everything else stays private.</p>
-        <form class="set-form" id="setForm" novalidate autocomplete="off"></form>
-      </div>
-      <footer class="sheet-ft">
-        <p class="set-msg" id="setMsg" role="status" aria-live="polite" hidden></p>
-        <div class="ft-row">
-          <button class="btn btn-primary set-save" id="setSave" type="submit" form="setForm" disabled>Save changes</button>
+      <div class="sheet-body" id="editBody">
+        <div id="infoList">
+          <p class="set-msg" id="infoMsg" role="status" hidden></p>
+          <div id="infoGroups"></div>
+          <p class="set-sub info-note">Apps can only ever see your nickname, photo, cover, bio, pronouns, age and email, and only when they ask. Everything else stays private.</p>
         </div>
-      </footer>
+        <form class="ask" id="askView" novalidate autocomplete="off" hidden>
+          <h3 id="askTitle"></h3>
+          <p class="ask-hint" id="askHint"></p>
+          <div id="askBody"></div>
+          <p class="set-msg err" id="askMsg" role="alert" hidden></p>
+          <button class="btn btn-primary" id="askSave" type="submit">Save</button>
+        </form>
+        <p class="sr" id="infoLive" role="status"></p>
+      </div>
     </section>
   </div>
 

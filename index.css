@@ -298,10 +298,6 @@ body.signed-in { overflow: hidden; }
 .sheet-hd { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 12px 22px; }
 .sheet h2 { margin: 0; font-family: var(--serif); font-size: 1.4rem; font-weight: 500; color: var(--white); }
 .sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px max(20px, env(safe-area-inset-bottom)); }
-.sheet-ft { flex: none; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-.ft-row { display: flex; gap: 10px; }
-.set-save { flex: 1; border: 0; border-radius: 999px; cursor: pointer; }
-.set-save:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 .round { flex: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: var(--raise); color: var(--white-2); box-shadow: 0 0 0 1px var(--line) inset; cursor: pointer; }
 .sheet-hd .round { width: 40px; height: 40px; }
 
@@ -359,11 +355,6 @@ body.signed-in { overflow: hidden; }
 }
 
 .set-sub { margin: 4px 0 14px; font-size: 0.8125rem; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
-.set-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.fld { display: grid; gap: 6px; min-width: 0; align-content: start; grid-column: 1 / -1; }
-.fld.half { grid-column: auto; }
-.fld-hd { display: flex; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--muted); }
-.fld-hd b { font-weight: 500; color: var(--white-3); }
 .in {
   width: 100%;
   height: 46px;
@@ -393,6 +384,25 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .set-msg { margin: 10px 4px 0; font-size: 0.8125rem; line-height: 1.45; color: var(--white-3); }
 .set-msg.err { color: var(--error); }
 .set-msg[hidden] { display: none; }
+.grp-title { margin: 18px 6px 8px; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+.grp-title:first-child { margin-top: 0; }
+.grp { overflow: hidden; border-radius: 18px; background: var(--bg); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.9375rem; text-align: left; cursor: pointer; }
+.row + .row { border-top: 1px solid var(--line); }
+.row:focus-visible { outline-offset: -3px; }
+.row:disabled { opacity: 0.5; cursor: default; }
+.row-val { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.row-val.empty { color: rgba(206, 203, 203, 0.35); }
+.row:not(.opt)::after { content: "\203A"; color: var(--muted); }
+.opt[aria-pressed="true"]::after { content: "\2713"; }
+.info-note { margin: 16px 6px 0; }
+.ask { padding: 4px 4px 0; animation: rise 0.25s var(--ease-out); }
+.ask h3 { margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--white); text-wrap: balance; }
+.ask-hint { margin: 8px 0 20px; font-size: 0.8125rem; color: var(--muted); }
+.ask .in:not(textarea) { height: 52px; }
+.ask .btn { width: 100%; margin-top: 16px; border: 0; border-radius: 999px; cursor: pointer; }
+.ask .btn:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.ask .btn[hidden] { display: none; }
 .pop-scroll > .set-msg { margin: -4px 6px 0; }
 
 .booting .gs { visibility: hidden; }
@@ -406,6 +416,9 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
   .hop, .shade, .fi { animation: none; }
   .slide, .sheet, .sheet.open { transition-duration: 0.01s; }
   .btn:active { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask { animation: none; }
 }
 
 
@@ -424,7 +437,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .pop.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 0.2s ease, transform 0.3s var(--ease-out); }
 #profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); outline: none; }
 #profileSheet .sheet-body { padding-top: 16px; }
-#editSheet { z-index: 21; }
+#editSheet { z-index: 21; height: calc(100vh - 80px); height: calc(100dvh - 80px); }
 #editSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
 .info-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
 .info-card h3 { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
