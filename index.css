@@ -521,3 +521,6 @@ html.splash-on .app .hop { animation: none; }
 .qr-on .hero-qr { opacity: 1; visibility: visible; transition: opacity 0.35s ease 0.35s, visibility 0s linear 0.35s; }
 .qr-on .shade { visibility: hidden; }
 .top-actions { flex: none; display: flex; align-items: center; gap: 10px; }
+.info-note { text-align: center; }
+.req-x, .req-x:hover { background: none; box-shadow: none; }
+html.splash-on .app .shade { animation: none; visibility: hidden; }
