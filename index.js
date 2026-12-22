@@ -597,7 +597,11 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
+    if (!$('askLayer').classList.contains('open')) closeSheet();
+    else { const x = document.querySelector('.req.front .req-x'); if (x) x.click(); }
+  });
+  document.addEventListener('touchstart', () => {}, { passive: true });
   window.addEventListener('popstate', () => {
     const state = (user && history.state) || {};
     showSheet(state.sheet || null);
@@ -700,18 +704,26 @@
     official: true,
     app_name: 'Authosca',
     icon: 'resource/brand/trans/Authosca.png',
-    text: "Welcome to Authosca. When an app asks to sign in with your Authcard, you'll confirm or deny it here.",
+    text: "Welcome to Authosca. When an app asks for Auth with your Authcard, you'll grant or deny access.",
   };
   const BADGE = 'M12 2l2.4 2 3.1-.2.8 3 2.6 1.7L19.8 11.4l1.1 2.9-2.6 1.7-.8 3-3.1-.2-2.4 2-2.4-2-3.1.2-.8-3-2.6-1.7 1.1-2.9-1.1-2.9 2.6-1.7.8-3 3.1.2z';
   const noteList = $('noteList');
-  const toast = $('toast');
-  const dismissed = new Set();
+  const askLayer = $('askLayer');
+  const reqStack = $('reqStack');
+  const appRoot = $('app');
+  const openInfo = new Set();
+  const reqNodes = new Map();
+  let frontId = null;
+  let frontSince = 0;
   const deadlines = new Map();
   const answering = new Set();
   const failures = new Map();
   let requests = [];
+  let notices = [];
+  let activityReady = false;
+  let details = {};
+  let feedAt = 0;
   let notesSig = null;
-  let toastSig = '';
   let tick = null;
   let activitySeq = 0;
 
@@ -728,19 +740,19 @@
   };
 
   function noteText(r) {
-    if (r.official) return r.text;
+    if (r.official || r.notice) return r.text;
     const status = statusOf(r);
-    if (status === 'pending') return 'Wants to sign in with your Authcard and get your ' + listScopes(r.scopes) + '.';
-    if (status === 'approved') return 'Signed in with your Authcard. Shared: ' + listScopes(r.granted) + '.';
-    if (status === 'denied') return 'Sign-in denied. Nothing was shared.';
-    return 'Sign-in request expired. Nothing was shared.';
+    if (status === 'pending') return 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
+    if (status === 'approved') return 'Authenticated with your Authcard. Shared: ' + listScopes(r.granted) + '.';
+    if (status === 'denied') return 'Authentication denied. Nothing was shared.';
+    return 'Auth request expired. Nothing was shared.';
   }
 
   function brandIcon(r) {
     const box = el('span', 'note-icon');
     box.setAttribute('aria-hidden', 'true');
     const sources = [];
-    if (r.official) sources.push(r.icon);
+    if (r.official) sources.push(r.icon || r.app_icon || OFFICIAL.icon);
     else {
       if (isHttps(r.app_icon)) sources.push(r.app_icon);
       if (isHttps(r.origin)) sources.push(r.origin.replace(/\/$/, '') + '/favicon.ico');
@@ -762,8 +774,7 @@
     return box;
   }
 
-  function noteCard(r) {
-    const card = el('article', 'note');
+  function noteHead(r) {
     const head = el('div', 'note-head');
     const who = el('div', 'note-who');
     who.appendChild(el('h3', null, r.app_name));
@@ -782,71 +793,157 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       who.appendChild(link);
-    } else {
+    } else if (!r.notice) {
       who.appendChild(el('span', 'note-sub', 'No website provided'));
     }
     head.append(brandIcon(r), who);
-    card.append(head, el('p', 'note-text', noteText(r)));
-    if (r.official) return card;
+    return head;
+  }
 
-    const actions = el('div', 'note-cta');
-    if (statusOf(r) === 'pending') {
-      const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
-      left.dataset.until = deadlines.get(r.id);
-      [['Confirm', true, 'btn btn-primary note-btn'], ['Deny', false, 'btn note-btn gs-btn-dark']].forEach(([label, approve, cls]) => {
-        const b = el('button', cls, label);
-        b.type = 'button';
-        b.disabled = answering.has(r.id);
-        b.addEventListener('click', () => decide(r.id, approve));
-        actions.appendChild(b);
-      });
-      card.append(left, actions);
-      if (failures.has(r.id)) {
-        const msg = el('p', 'set-msg err', failures.get(r.id));
-        msg.setAttribute('role', 'alert');
-        card.appendChild(msg);
-      }
-    } else {
-      card.appendChild(el('p', 'note-time', new Date(r.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })));
-      if (isHttps(r.origin)) {
-        const visit = el('a', 'btn btn-primary note-btn', 'Visit');
-        visit.href = r.origin;
-        visit.target = '_blank';
-        visit.rel = 'noopener noreferrer';
-        actions.appendChild(visit);
-        card.appendChild(actions);
-      }
+  const keyOf = (r) => (r.notice ? 'notice:' + r.id : r.official ? 'official' : r.id);
+  const dismissKey = () => 'authosca:dismissed:' + user.id;
+  const dismissed = new Set();
+  function isDismissed(key) {
+    try {
+      return dismissed.has(user.id + key) || JSON.parse(localStorage.getItem(dismissKey()) || '[]').includes(key);
+    } catch (_) {
+      return dismissed.has(user.id + key);
     }
+  }
+  function dismiss(key) {
+    dismissed.add(user.id + key);
+    try {
+      const saved = JSON.parse(localStorage.getItem(dismissKey()) || '[]');
+      localStorage.setItem(dismissKey(), JSON.stringify([...saved, key].slice(-100)));
+    } catch (_) {}
+    paintNotes();
+  }
+
+  function footer(start, end) {
+    const foot = el('div', 'req-foot');
+    foot.append(el('p', null, start), el('p', null, end));
+    return [el('hr', 'req-line'), foot];
+  }
+  const stamp = (time) => {
+    const date = new Date(time);
+    return isNaN(date) ? 'Time unavailable' : date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+
+  function fillNotice(node, r) {
+    const head = noteHead(r);
+    const close = el('button', 'req-x');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Dismiss');
+    const icon = svgEl('svg', { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'aria-hidden': 'true' });
+    icon.appendChild(svgEl('path', { d: 'M6 6l12 12M18 6 6 18' }));
+    close.appendChild(icon);
+    close.addEventListener('click', () => {
+      if (frontId === keyOf(r) && Date.now() - frontSince > 600) dismiss(keyOf(r));
+    });
+    head.appendChild(close);
+    node.replaceChildren(head, el('p', 'note-text notice-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user.created_at : r.created_at), r.kind || 'Announcement'));
+  }
+
+  function noteCard(r) {
+    const card = el('article', 'note');
+    const head = noteHead(r);
+    const key = keyOf(r);
+    const date = new Date(r.official && !r.notice ? user && user.created_at : r.created_at);
+    const when = el('p', 'note-when', isNaN(date) ? 'Date unavailable' : date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }));
+    const info = el('button', 'note-info', 'i');
+    info.type = 'button';
+    info.setAttribute('aria-label', 'Date and time');
+    info.setAttribute('aria-expanded', String(openInfo.has(key)));
+    when.hidden = !openInfo.has(key);
+    info.addEventListener('click', () => {
+      if (!openInfo.delete(key)) openInfo.add(key);
+      when.hidden = !openInfo.has(key);
+      info.setAttribute('aria-expanded', String(openInfo.has(key)));
+    });
+    head.appendChild(info);
+    card.append(head, when, el('p', 'note-text', noteText(r)));
     return card;
   }
 
-  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || ''].join(':');
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || '')].join(':');
 
-  function paintToast() {
-    const r = user ? [...requests].reverse().find((x) => statusOf(x) === 'pending' && !dismissed.has(x.id)) : null;
-    const sig = r ? stateOf(r) : '';
-    if (sig === toastSig) return;
-    toastSig = sig;
-    toast.classList.toggle('open', !!r);
-    toast.toggleAttribute('inert', !r);
-    if (!r) return;
-    const close = el('button', 'toast-close', '\u00d7');
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Dismiss');
-    close.addEventListener('click', () => {
-      dismissed.add(r.id);
-      paintToast();
+  function fillRequest(node, r) {
+    const row = el('div', 'req-row');
+    const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
+    left.dataset.until = deadlines.get(r.id);
+    const actions = el('div', 'req-cta');
+    [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']].forEach(([label, approve, cls]) => {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.disabled = answering.has(r.id);
+      b.addEventListener('click', () => {
+        if (frontId === r.id && Date.now() - frontSince > 600) decide(r.id, approve);
+      });
+      actions.appendChild(b);
     });
-    toast.replaceChildren(noteCard(r), close);
+    const meta = el('div', 'req-meta');
+    const made = new Date(r.created_at);
+    meta.append(left, el('p', 'note-time', isNaN(made) ? 'Time unavailable' : made.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
+    row.append(meta, actions);
+    const from = details[r.id] || {};
+    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer(from.ip ? 'IP ' + from.ip : 'IP unknown', from.location || 'Location unknown'));
+    if (failures.has(r.id)) {
+      const msg = el('p', 'set-msg err', failures.get(r.id));
+      msg.setAttribute('role', 'alert');
+      node.appendChild(msg);
+    }
+  }
+
+  function paintStack() {
+    const pending = user ? requests.filter((r) => statusOf(r) === 'pending') : [];
+    const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !isDismissed(keyOf(r))) : [];
+    const waiting = [...pending, ...news];
+    const ids = new Set(waiting.map(keyOf));
+    reqNodes.forEach((node, id) => {
+      if (ids.has(id)) return;
+      reqNodes.delete(id);
+      node.classList.add('out');
+      node.inert = true;
+      setTimeout(() => node.remove(), 420);
+    });
+    waiting.forEach((r, i) => {
+      const key = keyOf(r);
+      let node = reqNodes.get(key);
+      if (!node) {
+        node = el('article', 'req');
+        node.tabIndex = -1;
+        reqNodes.set(key, node);
+        reqStack.appendChild(node);
+      }
+      const sig = stateOf(r);
+      if (node.dataset.sig !== sig) {
+        node.dataset.sig = sig;
+        if (r.official || r.notice) fillNotice(node, r);
+        else fillRequest(node, r);
+      }
+      node.classList.toggle('front', i === 0);
+      node.inert = i > 0;
+    });
+    const open = waiting.length > 0;
+    askLayer.classList.toggle('open', open);
+    askLayer.toggleAttribute('inert', !open);
+    appRoot.toggleAttribute('inert', open);
+    const next = open ? keyOf(waiting[0]) : null;
+    if (open) askLayer.setAttribute('aria-label', pending.length ? 'Auth request' : 'Notification');
+    if (next !== frontId) {
+      frontId = next;
+      frontSince = Date.now();
+      if (next) reqNodes.get(next).focus({ preventScroll: true });
+    }
   }
 
   function paintNotes() {
-    const sig = user ? requests.map(stateOf).join('|') : '';
+    const sig = user ? 'u|' + requests.map(stateOf).join('|') + '|' + JSON.stringify(notices) : '';
     if (sig !== notesSig) {
       notesSig = sig;
-      noteList.replaceChildren(...requests.map(noteCard), noteCard(OFFICIAL));
+      noteList.replaceChildren(...requests.map(noteCard), ...notices.map(noteCard), noteCard(OFFICIAL));
     }
-    paintToast();
+    paintStack();
     const waiting = requests.some((r) => statusOf(r) === 'pending');
     if (waiting && !tick) tick = setInterval(countDown, 1000);
     if (!waiting && tick) {
@@ -877,6 +974,16 @@
     loadActivity();
   }
 
+  // Announcements and device details: fetched for new requests, otherwise once a minute
+  async function loadFeed(uid) {
+    if (!sb || (Date.now() - feedAt < 60000 && requests.every((r) => details[r.id]))) return;
+    feedAt = Date.now();
+    const { data, error } = await sb.functions.invoke('authosca-feed', { body: {} });
+    if (error || !data || !user || user.id !== uid) return;
+    details = data.details || {};
+    notices = (data.notices || []).map((n) => ({ ...n, notice: true }));
+  }
+
   async function loadActivity() {
     if (!user) return;
     const uid = user.id;
@@ -884,6 +991,9 @@
     const d = await call('activity');
     if (!user || user.id !== uid || seq !== activitySeq || d.error) return;
     requests = d.activity || [];
+    await loadFeed(uid).catch(() => {});
+    if (!user || user.id !== uid || seq !== activitySeq) return;
+    activityReady = true;
     requests.forEach((r) => {
       if (r.status === 'pending' && !deadlines.has(r.id)) deadlines.set(r.id, Date.now() + (r.expires_in || 0) * 1000);
     });
@@ -900,8 +1010,12 @@
     appsSig = '';
     activitySeq++;
     requests = [];
+    notices = [];
+    details = {};
+    feedAt = 0;
+    activityReady = false;
     notesSig = null;
-    dismissed.clear();
+    openInfo.clear();
     deadlines.clear();
     answering.clear();
     failures.clear();

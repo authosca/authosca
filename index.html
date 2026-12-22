@@ -178,7 +178,7 @@
         <button class="round" type="button" data-close aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
         <div class="edit-title">
           <h2 id="notifTitle">Notifications</h2>
-          <p>Sign-in requests and updates.</p>
+          <p>Auth requests and updates.</p>
         </div>
       </header>
       <div class="sheet-body">
@@ -186,7 +186,10 @@
       </div>
     </section>
 
-    <div class="toast" id="toast" role="alertdialog" aria-label="Sign-in request" inert></div>
+  </div>
+
+  <div class="ask-layer" id="askLayer" role="alertdialog" aria-modal="true" aria-label="Auth request" inert>
+    <div class="stack" id="reqStack"></div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>

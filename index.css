@@ -472,17 +472,40 @@ html.splash-on .app .hop { animation: none; }
 .note-who { min-width: 0; line-height: 1.3; }
 .note-who h3 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--serif); font-size: 1.15rem; font-weight: 500; color: var(--white); }
 .note-sub { display: flex; align-items: center; gap: 5px; font-size: 0.8125rem; color: var(--muted); }
-.note-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline wavy; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.note-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-underline-offset: 4px; }
+.note-link:hover, .note-link:active { text-decoration: underline; color: #fff; }
 .note-text { margin: 10px 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--white-3); overflow-wrap: anywhere; }
 .note-time { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.note-cta { display: flex; gap: 10px; margin-top: 12px; }
-.note-btn { height: 42px; padding: 0 22px; border: 0; border-radius: 999px; font-size: 0.875rem; cursor: pointer; }
+.note-btn { height: 40px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 0.875rem; cursor: pointer; }
 .note-btn:disabled { opacity: 0.5; cursor: default; }
-.toast { position: fixed; z-index: 30; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; width: min(416px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; margin-inline: auto; padding: 18px; border-radius: 28px; background: var(--surface); box-shadow: 0 0 0 1px var(--line) inset, 0 24px 48px -16px rgba(0, 0, 0, 0.85); visibility: hidden; transform: translateY(calc(-100% - 40px)); transition: transform 0.4s var(--ease-out), visibility 0s linear 0.4s; }
-.toast.open { visibility: visible; transform: none; transition: transform 0.4s var(--ease-out); }
-.toast .note-head { padding-right: 36px; }
-.toast .note-cta .btn { flex: 1; }
-.toast-close { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--raise); color: var(--white-2); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.note-who { flex: 1; }
+.note-info { flex: none; align-self: flex-start; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--raise); box-shadow: 0 0 0 1px var(--line) inset; color: var(--white-3); font-family: var(--serif); font-size: 0.875rem; font-style: italic; cursor: pointer; }
+.note-info[aria-expanded="true"] { background: var(--white-grad); color: #101211; }
+.note-when { margin: 6px 0 0; text-align: right; font-size: 0.75rem; color: var(--muted); }
+.note-when[hidden] { display: none; }
+.ask-layer { position: fixed; inset: 0; z-index: 30; overflow: hidden; background: rgba(0, 0, 0, 0.6); opacity: 1; visibility: hidden; background-color: transparent; transition: background-color 0.25s ease, visibility 0s linear 0.4s; }
+.ask-layer.open { visibility: visible; background-color: rgba(0, 0, 0, 0.6); transition: background-color 0.25s ease; }
+.stack { position: relative; max-width: 440px; margin-inline: auto; }
+.req { position: absolute; z-index: 1; top: 0; left: 0; right: 0; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain; padding: max(20px, env(safe-area-inset-top)) 16px 20px; border-radius: 0 0 32px 32px; outline: none; background: var(--surface); box-shadow: 0 -1px 0 var(--line) inset; visibility: hidden; animation: drop 0.4s var(--ease-out); transition: transform 0.4s var(--ease-out), visibility 0s linear 0.4s; }
+.req.front { z-index: 2; visibility: visible; transition: transform 0.4s var(--ease-out); }
+.req.out { z-index: 3; visibility: visible; transform: translateY(-100%); animation: none; pointer-events: none; }
+@keyframes drop { from { transform: translateY(-100%); } }
+.req-x { flex: none; align-self: flex-start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--raise); color: var(--white-2); box-shadow: 0 0 0 1px var(--line) inset; cursor: pointer; }
+.req-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.req-row { flex-wrap: nowrap; }
+.req-meta { min-width: 0; line-height: 1.5; }
+.req-row .note-time { margin: 0; }
+.notice-text { font-size: 0.75rem; }
+.req-cta { display: flex; gap: 8px; margin-left: auto; }
+.req-cta .note-btn { padding: 0 16px; }
+.req-line { height: 1px; margin: 14px 0 8px; border: 0; background: var(--line); }
+.req-foot { display: flex; justify-content: space-between; gap: 12px; font-size: 0.75rem; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.req-foot p { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.req-foot p:last-child { text-align: right; }
 @media (prefers-reduced-motion: reduce) {
-  .toast, .toast.open { transition-duration: 0.01s; }
+  .req { animation: none; transition-duration: 0.01s; }
 }
+
+.req-meta { flex: none; white-space: nowrap; }
+.req-cta .note-btn { white-space: nowrap; }
+@media (max-width: 359px) { .req-row { gap: 6px; } .req-cta { gap: 6px; } .req-cta .note-btn { padding: 0 10px; font-size: 0.8125rem; } }
