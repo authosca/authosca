@@ -423,10 +423,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 }
 .pop.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 0.2s ease, transform 0.3s var(--ease-out); }
 #profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); outline: none; }
-#profileSheet.open { transform: translateY(var(--y, 0px)); }
-#profileSheet.dragging { transition: none; }
-.grip { flex: none; display: grid; place-items: center; width: 100%; height: 40px; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: none; cursor: grab; touch-action: none; }
-.grip i { width: 44px; height: 5px; border-radius: 3px; background: rgba(206, 203, 203, 0.35); }
+#profileSheet .sheet-body { padding-top: 16px; }
 #editSheet { z-index: 21; }
 #editSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
 .info-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }

@@ -367,7 +367,6 @@
 
   function showSheet(name) {
     if (name === openName) return;
-    if (name === 'profile' && openName !== 'edit') restSheet();
     if (!openName) opener = document.activeElement;
     openName = name;
     Object.keys(sheets).forEach((k) => {
@@ -385,43 +384,6 @@
       schedule();
     }
   }
-  const grip = $('grip');
-  let drag = null;
-  let dragged = false;
-  let sheetY = 0;
-
-  function moveSheet(y) {
-    sheetY = y;
-    sheets.profile.style.setProperty('--y', y + 'px');
-  }
-  function restSheet() {
-    moveSheet(0);
-  }
-  function endDrag() {
-    if (!drag) return;
-    drag = null;
-    sheets.profile.classList.remove('dragging');
-    if (dragged && sheets.profile.offsetHeight - sheetY < window.innerHeight * 0.3) closeSheet();
-  }
-  grip.addEventListener('pointerdown', (e) => {
-    drag = { start: e.clientY, from: sheetY };
-    dragged = false;
-    grip.setPointerCapture(e.pointerId);
-    sheets.profile.classList.add('dragging');
-  });
-  grip.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dy = e.clientY - drag.start;
-    if (Math.abs(dy) > 6) dragged = true;
-    if (dragged) moveSheet(Math.min(sheets.profile.offsetHeight, Math.max(0, drag.from + dy)));
-  });
-  grip.addEventListener('pointerup', endDrag);
-  grip.addEventListener('pointercancel', endDrag);
-  grip.addEventListener('click', () => {
-    if (!dragged) closeSheet();
-    dragged = false;
-  });
-
   function openSheet(name) {
     if (!user) return;
     showSheet(name);
