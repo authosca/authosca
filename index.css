@@ -351,7 +351,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 #profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); outline: none; }
 #profileSheet .sheet-body { padding-top: 16px; }
 #editSheet, #notifSheet { z-index: 21; height: calc(100vh - 80px); height: calc(100dvh - 80px); }
-#editSheet .sheet-hd, #notifSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
+#editSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
 .info-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
 .info-card h3 { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
 .info-card p { max-width: 18em; margin: 6px 0 14px; font-size: 0.875rem; line-height: 1.45; color: rgba(16, 18, 17, 0.74); }
@@ -440,8 +440,8 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .top > .round { width: 44px; height: 44px; }
 .top > .round svg { width: 22px; height: 22px; stroke-width: 2.2; }
 #profileSheet { background: var(--bg); }
-#editSheet .sheet-hd, #notifSheet .sheet-hd { justify-content: space-between; }
-#editSheet .edit-title, #notifSheet .edit-title { margin-left: auto; text-align: right; }
+#editSheet .sheet-hd { justify-content: space-between; }
+#editSheet .edit-title { margin-left: auto; text-align: right; }
 .app { transition: opacity 0.3s ease; }
 .app.leaving { opacity: 0; pointer-events: none; }
 .gs.entering { animation: fade 0.35s ease; }
@@ -450,8 +450,10 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 
 #editSheet, #notifSheet { background: var(--bg); }
 #editSheet :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
-#editSheet .sheet-hd .round, #notifSheet .sheet-hd .round { order: 2; margin-left: auto; }
-#editSheet .edit-title, #notifSheet .edit-title { margin-left: 0; text-align: left; }
+#editSheet .sheet-hd .round { order: 2; margin-left: auto; }
+#editSheet .edit-title { margin-left: 0; text-align: left; }
+#notifSheet { outline: none; }
+#notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
 .note { padding: 14px 16px; border-radius: 18px; background: var(--surface); }
 
