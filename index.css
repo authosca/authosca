@@ -267,11 +267,11 @@ body.signed-in { overflow: hidden; }
   flex: none;
   display: flex;
   justify-content: center;
-  gap: clamp(12px, 5vw, 32px);
+  gap: clamp(10px, 4vw, 28px);
   width: 100%;
-  padding: 12px var(--gutter) max(16px, env(safe-area-inset-bottom));
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
 }
-.gs-legal a { color: var(--muted); font-size: clamp(0.625rem, 2.9vw, 0.8125rem); white-space: nowrap; text-underline-offset: 4px; }
+.gs-legal a { color: var(--muted); font-size: clamp(0.625rem, 2.7vw, 0.75rem); white-space: nowrap; text-underline-offset: 4px; }
 
 .scrim { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.6); opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s linear 0.25s; }
 .scrim.open { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
@@ -430,6 +430,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .info-card h3 { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
 .info-card p { max-width: 18em; margin: 6px 0 14px; font-size: 0.875rem; line-height: 1.45; color: rgba(16, 18, 17, 0.74); }
 .info-actions { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: auto; }
+.info-left { display: flex; gap: 10px; }
 .notify { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; background: #101211; color: var(--white-2); cursor: pointer; }
 .edit { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; background: #101211; color: var(--white-2); font-size: 0.875rem; font-weight: 500; cursor: pointer; }
 
