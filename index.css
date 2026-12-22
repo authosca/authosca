@@ -259,7 +259,7 @@ body.signed-in { overflow: hidden; }
 .gs-btn { justify-content: center; width: 100%; border: 0; border-radius: 999px; cursor: pointer; }
 .gs-btn:disabled { opacity: 0.6; }
 .gs-btn-dark { background: var(--raise); color: var(--white-2); box-shadow: 0 0 0 1px var(--line) inset; }
-.consent { margin: 2px 0 0; font-size: 0.75rem; color: var(--muted); text-align: left; text-wrap: pretty; }
+.consent { margin: 2px 0 0; font-size: 0.6875rem; color: var(--muted); text-align: justify; }
 .gs .gs-legal { justify-content: space-between; max-width: 440px; margin-inline: auto; }
 .gs .hop, .gs .shade { animation: none; }
 
@@ -422,7 +422,11 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
   transition: opacity 0.2s ease, transform 0.3s var(--ease-out), visibility 0s linear 0.3s;
 }
 .pop.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 0.2s ease, transform 0.3s var(--ease-out); }
-#profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); }
+#profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); outline: none; }
+#profileSheet.open { transform: translateY(var(--y, 0px)); }
+#profileSheet.dragging { transition: none; }
+.grip { flex: none; display: grid; place-items: center; width: 100%; height: 40px; padding: 0; border: 0; border-radius: 32px 32px 0 0; background: none; cursor: grab; touch-action: none; }
+.grip i { width: 44px; height: 5px; border-radius: 3px; background: rgba(206, 203, 203, 0.35); }
 #editSheet { z-index: 21; }
 #editSheet .sheet-hd { justify-content: flex-start; gap: 12px; padding-left: 16px; }
 .info-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
