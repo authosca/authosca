@@ -549,7 +549,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { card: $('cardSheet'), profile: $('profileSheet'), edit: $('editSheet') };
+  const sheets = { card: $('cardSheet'), profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -561,7 +561,7 @@
     openName = name;
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
-      const open = k === name || (k === 'profile' && name === 'edit');
+      const open = k === name || (k === 'profile' && (name === 'edit' || name === 'notif'));
       sheets[k].classList.toggle('open', open);
       sheets[k].toggleAttribute('inert', k !== name);
     });
@@ -579,7 +579,7 @@
     if (!user) return;
     showSheet(name);
     history.pushState({ sheet: name }, '');
-    if (name === 'profile') loadActivity();
+    if (name === 'profile' || name === 'notif') loadActivity();
     if (name !== 'card' && !profile) {
       loadFailed = false;
       paintList();
@@ -594,6 +594,7 @@
   $('cardBtn').addEventListener('click', () => openSheet('card'));
   $('profileBtn').addEventListener('click', () => openSheet('profile'));
   $('editBtn').addEventListener('click', () => openSheet('edit'));
+  $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
@@ -690,11 +691,203 @@
     else if (side && (side.dataset.pos === '1' || side.dataset.pos === '-1')) go(index + Number(side.dataset.pos), 10000);
   });
 
+  const SCOPE_NAMES = {
+    name: 'name', nickname: 'nickname', email: 'email', avatar: 'photo', cover: 'cover', bio: 'bio', pronouns: 'pronouns',
+    age: 'age', legal_name: 'legal name', birthday: 'birthday', sex: 'sex', gender: 'gender', religion: 'religion',
+    home_address: 'home address', work_address: 'work address', languages: 'languages',
+  };
+  const OFFICIAL = {
+    official: true,
+    app_name: 'Authosca',
+    icon: 'resource/brand/trans/Authosca.png',
+    text: "Welcome to Authosca. When an app asks to sign in with your Authcard, you'll confirm or deny it here.",
+  };
+  const BADGE = 'M12 2l2.4 2 3.1-.2.8 3 2.6 1.7L19.8 11.4l1.1 2.9-2.6 1.7-.8 3-3.1-.2-2.4 2-2.4-2-3.1.2-.8-3-2.6-1.7 1.1-2.9-1.1-2.9 2.6-1.7.8-3 3.1.2z';
+  const noteList = $('noteList');
+  const toast = $('toast');
+  const dismissed = new Set();
+  const deadlines = new Map();
+  const answering = new Set();
+  const failures = new Map();
+  let requests = [];
+  let notesSig = null;
+  let toastSig = '';
+  let tick = null;
+  let activitySeq = 0;
+
+  const svgEl = (tag, attrs) => {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
+    return n;
+  };
+  const statusOf = (r) => (r.status === 'pending' && deadlines.get(r.id) <= Date.now() ? 'expired' : r.status);
+  const listScopes = (list) => (list || []).map((s) => SCOPE_NAMES[s] || s).join(', ');
+  const clock = (ms) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  };
+
+  function noteText(r) {
+    if (r.official) return r.text;
+    const status = statusOf(r);
+    if (status === 'pending') return 'Wants to sign in with your Authcard and get your ' + listScopes(r.scopes) + '.';
+    if (status === 'approved') return 'Signed in with your Authcard. Shared: ' + listScopes(r.granted) + '.';
+    if (status === 'denied') return 'Sign-in denied. Nothing was shared.';
+    return 'Sign-in request expired. Nothing was shared.';
+  }
+
+  function brandIcon(r) {
+    const box = el('span', 'note-icon');
+    box.setAttribute('aria-hidden', 'true');
+    const sources = [];
+    if (r.official) sources.push(r.icon);
+    else {
+      if (isHttps(r.app_icon)) sources.push(r.app_icon);
+      if (isHttps(r.origin)) sources.push(r.origin.replace(/\/$/, '') + '/favicon.ico');
+    }
+    const next = () => {
+      const src = sources.shift();
+      if (!src) {
+        box.textContent = Array.from(r.app_name || '?')[0].toUpperCase();
+        return;
+      }
+      const img = new Image();
+      img.alt = '';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = next;
+      img.src = src;
+      box.replaceChildren(img);
+    };
+    next();
+    return box;
+  }
+
+  function noteCard(r) {
+    const card = el('article', 'note');
+    const head = el('div', 'note-head');
+    const who = el('div', 'note-who');
+    who.appendChild(el('h3', null, r.app_name));
+    if (r.official) {
+      const tag = el('span', 'note-sub', 'Official Account');
+      const badge = svgEl('svg', { viewBox: '0 0 24 24', width: 14, height: 14, role: 'img', 'aria-label': 'Verified' });
+      badge.append(
+        svgEl('path', { d: BADGE, fill: 'currentColor' }),
+        svgEl('path', { d: 'm8.5 12 2.4 2.4 4.6-4.8', fill: 'none', stroke: '#101211', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
+      );
+      tag.appendChild(badge);
+      who.appendChild(tag);
+    } else if (isHttps(r.origin)) {
+      const link = el('a', 'note-sub note-link', pretty(r.origin));
+      link.href = r.origin;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      who.appendChild(link);
+    } else {
+      who.appendChild(el('span', 'note-sub', 'No website provided'));
+    }
+    head.append(brandIcon(r), who);
+    card.append(head, el('p', 'note-text', noteText(r)));
+    if (r.official) return card;
+
+    const actions = el('div', 'note-cta');
+    if (statusOf(r) === 'pending') {
+      const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
+      left.dataset.until = deadlines.get(r.id);
+      [['Confirm', true, 'btn btn-primary note-btn'], ['Deny', false, 'btn note-btn gs-btn-dark']].forEach(([label, approve, cls]) => {
+        const b = el('button', cls, label);
+        b.type = 'button';
+        b.disabled = answering.has(r.id);
+        b.addEventListener('click', () => decide(r.id, approve));
+        actions.appendChild(b);
+      });
+      card.append(left, actions);
+      if (failures.has(r.id)) {
+        const msg = el('p', 'set-msg err', failures.get(r.id));
+        msg.setAttribute('role', 'alert');
+        card.appendChild(msg);
+      }
+    } else {
+      card.appendChild(el('p', 'note-time', new Date(r.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })));
+      if (isHttps(r.origin)) {
+        const visit = el('a', 'btn btn-primary note-btn', 'Visit');
+        visit.href = r.origin;
+        visit.target = '_blank';
+        visit.rel = 'noopener noreferrer';
+        actions.appendChild(visit);
+        card.appendChild(actions);
+      }
+    }
+    return card;
+  }
+
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || ''].join(':');
+
+  function paintToast() {
+    const r = user ? [...requests].reverse().find((x) => statusOf(x) === 'pending' && !dismissed.has(x.id)) : null;
+    const sig = r ? stateOf(r) : '';
+    if (sig === toastSig) return;
+    toastSig = sig;
+    toast.classList.toggle('open', !!r);
+    toast.toggleAttribute('inert', !r);
+    if (!r) return;
+    const close = el('button', 'toast-close', '\u00d7');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Dismiss');
+    close.addEventListener('click', () => {
+      dismissed.add(r.id);
+      paintToast();
+    });
+    toast.replaceChildren(noteCard(r), close);
+  }
+
+  function paintNotes() {
+    const sig = user ? requests.map(stateOf).join('|') : '';
+    if (sig !== notesSig) {
+      notesSig = sig;
+      noteList.replaceChildren(...requests.map(noteCard), noteCard(OFFICIAL));
+    }
+    paintToast();
+    const waiting = requests.some((r) => statusOf(r) === 'pending');
+    if (waiting && !tick) tick = setInterval(countDown, 1000);
+    if (!waiting && tick) {
+      clearInterval(tick);
+      tick = null;
+    }
+  }
+
+  function countDown() {
+    document.querySelectorAll('[data-until]').forEach((n) => {
+      n.textContent = 'Expires in ' + clock(Number(n.dataset.until) - Date.now());
+    });
+    paintNotes();
+  }
+
+  async function decide(id, approve) {
+    if (!user || answering.has(id)) return;
+    const uid = user.id;
+    answering.add(id);
+    failures.delete(id);
+    paintNotes();
+    const d = await call('decide', { request_id: id, approve });
+    answering.delete(id);
+    if (!user || user.id !== uid) return;
+    if (d.error) failures.set(id, d.error);
+    else requests = requests.map((r) => (r.id === id ? { ...r, status: d.status, granted: d.granted } : r));
+    paintNotes();
+    loadActivity();
+  }
+
   async function loadActivity() {
     if (!user) return;
     const uid = user.id;
+    const seq = ++activitySeq;
     const d = await call('activity');
-    if (!user || user.id !== uid || d.error) return;
+    if (!user || user.id !== uid || seq !== activitySeq || d.error) return;
+    requests = d.activity || [];
+    requests.forEach((r) => {
+      if (r.status === 'pending' && !deadlines.has(r.id)) deadlines.set(r.id, Date.now() + (r.expires_in || 0) * 1000);
+    });
+    paintNotes();
     const list = d.apps || [];
     const sig = JSON.stringify(list.map((a) => [a.name, a.link, a.description]));
     if (sig !== appsSig) {
@@ -705,6 +898,14 @@
 
   function resetActivity() {
     appsSig = '';
+    activitySeq++;
+    requests = [];
+    notesSig = null;
+    dismissed.clear();
+    deadlines.clear();
+    answering.clear();
+    failures.clear();
+    paintNotes();
     renderApps([]);
   }
 
@@ -775,7 +976,7 @@
   function startPolling() {
     stopPolling();
     timer = setInterval(() => {
-      if (document.hidden || openName === 'edit') return;
+      if (document.hidden) return;
       if (cardId) loadActivity();
       else loadCard();
     }, POLL_MS);
