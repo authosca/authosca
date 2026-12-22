@@ -32,19 +32,18 @@
   let timer = null;
   let cardId = null;
   let cardActive = false;
-  let profile = null;   // last saved profile from the server
+  let profile = null;
   let oauthAvatar = null;
 
   const POLL_MS = 4000;
 
-  // ---- splash ----
   const root = document.documentElement;
   const splash = $('splash');
-  const MIN_SPLASH = 400;   // avoid a flash when everything is instant
-  const MAX_SPLASH = 6000;  // never get stuck
+  const MIN_SPLASH = 400;
+  const MAX_SPLASH = 6000;
   const showSplash = () => { splash.style.transition = ''; root.classList.add('splash-on'); };
-  const hideSplash = () => root.classList.remove('splash-on');            // fades out
-  const hideSplashNow = () => { splash.style.transition = 'none'; root.classList.remove('splash-on'); }; // auth page: no fade
+  const hideSplash = () => root.classList.remove('splash-on');
+  const hideSplashNow = () => { splash.style.transition = 'none'; root.classList.remove('splash-on'); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const displayName = () => {
@@ -74,9 +73,6 @@
     return data || {};
   }
 
-  // =========================================================
-  // Profile rules (the server enforces the same ones)
-  // =========================================================
   const OPT = {
     sex: [['male', 'Male'], ['female', 'Female'], ['intersex', 'Intersex']],
     pronouns: [['he/him', 'He / Him'], ['she/her', 'She / Her'], ['they/them', 'They / Them'], ['other', 'Other']],
@@ -176,7 +172,6 @@
     return s;
   }
 
-  // Throws Error(message) on anything invalid. Unknown keys are rejected.
   function sanitize(p) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('Profile must be an object.');
     Object.keys(p).forEach((k) => { if (!KEYS.includes(k)) throw new Error('Unknown field: ' + String(k).slice(0, 30)); });
@@ -198,9 +193,6 @@
     };
   }
 
-  // =========================================================
-  // Settings form
-  // =========================================================
   const form = $('setForm');
   const saveBtn = $('setSave');
   const setMsg = $('setMsg');
@@ -370,7 +362,6 @@
     paintHeader();
   }
 
-  // ---- download / upload (JSON) ----
   const FORMAT = 'authosca-profile';
   const MAX_FILE = 16 * 1024;
 
@@ -378,7 +369,6 @@
     note(ioMsg, '');
     let p;
     try { p = sanitize(readForm()); } catch (err) { note(ioMsg, 'Fix this first: ' + err.message, true); return; }
-    // The card ID is a secret and is never exported
     const out = { format: FORMAT, version: 1, exported_at: new Date().toISOString(), profile: p };
     const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -417,147 +407,133 @@
     }
   });
 
-  // =========================================================
-  // Settings popup
-  // =========================================================
-  const pop = $('settings');
-  const gear = $('settingsBtn');
-  const home = [$('home'), $('dock')];
-  let popOpen = false;
+  const sheets = { card: $('cardSheet'), info: $('infoSheet') };
+  const scrim = $('scrim');
+  const home = $('home');
+  let openName = null;
+  let opener = null;
 
-  function placePop() {
-    const r = $('hdBar').getBoundingClientRect();
-    $('app').style.setProperty('--pop-top', Math.round(r.bottom + 14) + 'px');
+  function showSheet(name) {
+    opener = document.activeElement;
+    openName = name;
+    sheets[name].removeAttribute('inert');
+    sheets[name].classList.add('open');
+    scrim.classList.add('open');
+    home.setAttribute('inert', '');
+    sheets[name].querySelector('[data-close]').focus({ preventScroll: true });
   }
-  function openPop() {
-    if (!user || popOpen) return;
-    popOpen = true;
-    placePop();
-    pop.removeAttribute('inert');
-    pop.setAttribute('aria-hidden', 'false');
-    home.forEach((n) => n.setAttribute('inert', ''));
-    gear.setAttribute('aria-expanded', 'true');
-    gear.setAttribute('aria-label', 'Close settings');
-    pop.classList.add('open');
-    startApps();
+  function hideSheet() {
+    if (!openName) return;
+    sheets[openName].classList.remove('open');
+    sheets[openName].setAttribute('inert', '');
+    scrim.classList.remove('open');
+    home.removeAttribute('inert');
+    openName = null;
+    if (opener) opener.focus({ preventScroll: true });
+    schedule();
   }
-  function closePop() {
-    if (!popOpen) return;
-    popOpen = false;
-    pop.classList.remove('open');
-    pop.setAttribute('aria-hidden', 'true');
-    pop.setAttribute('inert', '');
-    home.forEach((n) => n.removeAttribute('inert'));
-    gear.setAttribute('aria-expanded', 'false');
-    gear.setAttribute('aria-label', 'Open settings');
-    stopApps();
+  function openSheet(name) {
+    if (!user || openName) return;
+    showSheet(name);
+    history.pushState({ sheet: name }, '');
+    if (name === 'card') { if (cardId) loadActivity(); else loadCard(); }
   }
-  gear.addEventListener('click', () => (popOpen ? closePop() : openPop()));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
-  window.addEventListener('resize', () => { if (popOpen) placePop(); fitApps(); });
+  function closeSheet() {
+    if (!openName) return;
+    if (history.state && history.state.sheet) history.back();
+    else hideSheet();
+  }
+  $('cardBtn').addEventListener('click', () => openSheet('card'));
+  $('profileBtn').addEventListener('click', () => openSheet('info'));
+  scrim.addEventListener('click', closeSheet);
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  window.addEventListener('popstate', hideSheet);
 
-  // =========================================================
-  // Apps carousel (infinite loop)
-  // =========================================================
-  const appsBox = $('apps');
-  const track = $('appsTrack');
-  const dots = $('appsDots');
+  document.querySelectorAll('[data-art]').forEach((n) => n.appendChild($('artTpl').content.cloneNode(true)));
+
+  const stage = $('stage');
+  const deck = $('deck');
+  const dots = $('dots');
+  const heroSlide = deck.firstElementChild;
+  const heroTitle = $('heroTitle');
+  const heroDesc = $('heroDesc');
+  const heroLink = $('heroLink');
+  const HERO = { title: heroTitle.textContent, desc: heroDesc.textContent };
   let apps = [];
   let appsSig = '';
-  let appCount = 0;
+  let index = 0;
   let autoTimer = null;
-  let settleTimer = null;
-  let userTouch = false;
+  let downX = null;
 
   const isHttps = (s) => typeof s === 'string' && /^https:\/\//i.test(s);
   const pretty = (s) => String(s || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
-  function slide(a) {
-    const s = el('div', 'app-slide');
-    s.appendChild(el('div', 'app-name', a.name));
-    s.appendChild(el('p', 'app-desc', a.description || 'No description provided.'));
-    if (isHttps(a.link)) {
-      const l = el('a', 'app-link', pretty(a.link));
-      l.href = a.link;
-      l.target = '_blank';
-      l.rel = 'noopener noreferrer';
-      s.appendChild(l);
-    } else {
-      s.appendChild(el('span', 'app-link plain', pretty(a.link) || 'No link'));
+  function paintDeck() {
+    const total = apps.length + 1;
+    [...deck.children].forEach((s, i) => {
+      let off = (i - index + total) % total;
+      if (off > total / 2) off -= total;
+      const pos = Math.abs(off) > 1 ? 'far' : String(off);
+      const old = s.dataset.pos;
+      s.classList.toggle('jump', old !== 'far' && pos !== 'far' && Math.abs(Number(old) - off) > 1);
+      s.dataset.pos = pos;
+    });
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === index));
+    const a = index ? apps[index - 1] : null;
+    heroTitle.textContent = a ? a.name : HERO.title;
+    heroDesc.textContent = a ? a.description || 'No description provided.' : HERO.desc;
+    heroLink.hidden = !(a && isHttps(a.link));
+    if (!heroLink.hidden) {
+      heroLink.href = a.link;
+      heroLink.textContent = pretty(a.link);
     }
-    return s;
   }
 
-  function slideW() { return track.clientWidth || 1; }
-  function jump(i) {
-    track.style.scrollSnapType = 'none';
-    track.scrollLeft = i * slideW();
-    void track.offsetWidth;
-    track.style.scrollSnapType = '';
+  function schedule(delay) {
+    clearTimeout(autoTimer);
+    if (!user || !apps.length || reduceMotion()) return;
+    autoTimer = setTimeout(() => {
+      if (!document.hidden && !openName && downX === null) go(index + 1);
+      else schedule();
+    }, delay || (index ? 5000 : 10000));
   }
-  function currentIndex() {
-    const n = appCount;
-    if (n < 2) return 0;
-    const i = Math.round(track.scrollLeft / slideW());
-    return ((i - 1) % n + n) % n;
+
+  function go(i, delay) {
+    const total = apps.length + 1;
+    index = ((i % total) + total) % total;
+    paintDeck();
+    schedule(delay);
   }
-  function paintDots() {
-    const cur = currentIndex();
-    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
-  }
-  function fitApps() { if (appCount > 1) jump(Math.round(track.scrollLeft / slideW()) || 1); }
 
   function renderApps(list) {
     apps = list;
-    appCount = list.length;
-    track.replaceChildren();
+    index = 0;
+    deck.replaceChildren(heroSlide);
     dots.replaceChildren();
-    appsBox.classList.toggle('none', appCount === 0);
-    if (!appCount) return;
-    if (appCount === 1) {
-      track.appendChild(slide(list[0]));
-      return;
-    }
-    // [last] [1..n] [first]: scrolling past either end jumps to the real slide, so it loops forever
-    track.appendChild(slide(list[appCount - 1]));
-    list.forEach((a) => track.appendChild(slide(a)));
-    track.appendChild(slide(list[0]));
-    list.forEach(() => dots.appendChild(el('i')));
-    requestAnimationFrame(() => { jump(1); paintDots(); });
+    list.forEach((a, i) => {
+      const s = el('div', 'slide tile' + (i % 2 ? '' : ' light'));
+      s.dataset.pos = 'far';
+      s.append(el('b', null, Array.from(a.name || '?')[0].toUpperCase()), el('span', null, a.name));
+      deck.appendChild(s);
+    });
+    if (list.length) for (let i = 0; i <= list.length; i++) dots.appendChild(el('i'));
+    paintDeck();
+    schedule();
   }
 
-  track.addEventListener('scroll', () => {
-    if (appCount < 2) return;
-    paintDots();
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(() => {
-      const i = Math.round(track.scrollLeft / slideW());
-      if (i <= 0) jump(appCount);
-      else if (i >= appCount + 1) jump(1);
-    }, 90);
-  }, { passive: true });
+  stage.addEventListener('pointerdown', (e) => { downX = e.clientX; });
+  stage.addEventListener('pointercancel', () => { downX = null; });
+  window.addEventListener('pointerup', (e) => {
+    if (downX === null) return;
+    const dx = e.clientX - downX;
+    downX = null;
+    if (!apps.length) return;
+    const side = e.target.closest ? e.target.closest('.slide') : null;
+    if (Math.abs(dx) > 35) go(index + (dx < 0 ? 1 : -1), 10000);
+    else if (side && (side.dataset.pos === '1' || side.dataset.pos === '-1')) go(index + Number(side.dataset.pos), 10000);
+  });
 
-  ['touchstart', 'pointerdown', 'wheel'].forEach((ev) => track.addEventListener(ev, () => { userTouch = true; }, { passive: true }));
-  ['touchend', 'pointerup', 'touchcancel'].forEach((ev) => track.addEventListener(ev, () => { setTimeout(() => { userTouch = false; }, 3000); }, { passive: true }));
-
-  function startApps() {
-    stopApps();
-    if (appCount > 1 && !reduceMotion()) {
-      autoTimer = setInterval(() => {
-        if (userTouch || document.hidden || !popOpen) return;
-        track.scrollTo({ left: track.scrollLeft + slideW(), behavior: 'smooth' });
-      }, 5000);
-    }
-    if (appCount > 1) requestAnimationFrame(() => { fitApps(); paintDots(); });
-  }
-  function stopApps() {
-    if (autoTimer) clearInterval(autoTimer);
-    autoTimer = null;
-  }
-
-  // =========================================================
-  // Activity
-  // =========================================================
   const actList = $('actList');
   const actEmpty = $('actEmpty');
   let actSig = '';
@@ -607,7 +583,6 @@
     if (sig !== appsSig) {
       appsSig = sig;
       renderApps(list);
-      if (popOpen) startApps();
     }
   }
 
@@ -619,9 +594,6 @@
     renderApps([]);
   }
 
-  // =========================================================
-  // Authcard
-  // =========================================================
   function showQr(text) {
     const box = $('cardQr');
     box.replaceChildren();
@@ -632,7 +604,7 @@
       qr.addData(text, 'Alphanumeric');
       qr.make();
       const n = qr.getModuleCount();
-      const q = 3; // quiet zone, in modules
+      const q = 3;
       let d = '';
       for (let r = 0; r < n; r++)
         for (let c = 0; c < n; c++)
@@ -657,6 +629,7 @@
     const d = await call('card');
     if (!user || user.id !== uid) return;
     if (d.error) {
+      $('stateSub').textContent = 'Couldn\u2019t load your card. Close and reopen to retry.';
       showQr(null);
       return;
     }
@@ -667,11 +640,11 @@
     await Promise.all([loadActivity(), loadProfile()]);
   }
 
-  // Reflect the card state on the power button, the card and the header
   function setActive(on) {
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
-    toggle.setAttribute('aria-label', on ? 'Card enabled, tap to disable' : 'Card disabled, tap to enable');
+    $('stateTtl').textContent = on ? 'Card enabled' : 'Card disabled';
+    $('stateSub').textContent = !cardId ? 'Loading your card\u2026' : on ? 'Apps can sign you in.' : 'Sign-ins are blocked.';
     document.querySelector('.card').classList.toggle('off', !on);
   }
 
@@ -683,14 +656,14 @@
     setActive(next);
     const d = await call('set_status', { enabled: next });
     if (!user || user.id !== uid) return;
-    if (d.error) setActive(!next); // roll back if the server refused
+    if (d.error) setActive(!next);
     toggle.disabled = false;
   }
   toggle.addEventListener('click', flipCard);
 
   function startPolling() {
     stopPolling();
-    timer = setInterval(() => { if (!document.hidden && !popOpen) loadActivity(); }, POLL_MS);
+    timer = setInterval(() => { if (!document.hidden && openName !== 'info') loadActivity(); }, POLL_MS);
   }
   function stopPolling() {
     if (timer) clearInterval(timer);
@@ -701,9 +674,6 @@
     if (!document.hidden && user) loadActivity();
   });
 
-  // =========================================================
-  // Render + auth
-  // =========================================================
   function paintAvatar(av, name, url) {
     const fallback = () => { av.replaceChildren(); av.textContent = initials(name); };
     av.replaceChildren();
@@ -765,12 +735,11 @@
       const isNew = !user || user.id !== session.user.id;
       user = session.user;
       if (isNew) {
-        closePop();
+        closeSheet();
         showSplash();
         const avatarReady = render();
         window.scrollTo(0, 0);
         const uid = user.id;
-        // Hold the splash until the card, activity, avatar and fonts are in (or MAX_SPLASH passes)
         Promise.race([
           Promise.all([
             loadCard().catch(() => {}),
@@ -783,9 +752,9 @@
         startPolling();
       }
       body.classList.add('signed-in');
-      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
     } else {
-      closePop();
+      closeSheet();
       user = null;
       profile = null;
       stopPolling();
