@@ -154,6 +154,12 @@
         <div id="infoList">
           <p class="set-msg" id="infoMsg" role="status" hidden></p>
           <div id="infoGroups"></div>
+          <div class="io">
+            <button class="io-btn" id="exportBtn" type="button" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="m8 8 4-4 4 4"/><path d="M4 15v5h16v-5"/></svg>Export</button>
+            <button class="io-btn" id="importBtn" type="button" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M4 15v5h16v-5"/></svg>Import</button>
+          </div>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+          <p class="set-msg" id="ioMsg" role="status" hidden></p>
           <p class="set-sub info-note">Apps can ask for any of these details and your email. While your card is on, they get what they ask for.</p>
         </div>
         <form class="ask" id="askView" novalidate autocomplete="off" hidden>

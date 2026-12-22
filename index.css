@@ -399,6 +399,9 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .edit-title[hidden] { display: none; }
 #editSheet .sheet-hd h2 { font-size: 1.25rem; }
 .info-note { margin: 16px 6px 0; }
+.io { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.io-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.9375rem; cursor: pointer; }
+.io-btn:disabled { opacity: 0.5; cursor: default; }
 .ask { padding: 4px 4px 0; animation: rise 0.25s var(--ease-out); }
 .ask h3 { margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--white); text-wrap: balance; }
 .ask-hint { margin: 8px 0 20px; font-size: 0.8125rem; color: var(--muted); }

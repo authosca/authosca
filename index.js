@@ -197,6 +197,34 @@
     };
   }
 
+  const MAX_IMPORT_BYTES = 16 * 1024;
+  const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+  const BLOCKED = {
+    nickname: /[^\p{L}\p{M}\s.'\u2019-]/gu,
+    legal_name: /[^\p{L}\p{M}\s.'\u2019-]/gu,
+    home_address: /[^\p{L}\p{M}\p{N}\s,.#'\u2019\/-]/gu,
+    work_address: /[^\p{L}\p{M}\p{N}\s,.#'\u2019\/-]/gu,
+    bio: /[<>]/g,
+    avatar_url: /[\s<>"'`\\]/g,
+    cover_url: /[\s<>"'`\\]/g,
+  };
+
+  function guard(input, k) {
+    if (!BLOCKED[k]) return;
+    const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
+    const run = (e) => {
+      if (e.isComposing) return;
+      const next = clean(input.value);
+      if (next === input.value) return;
+      const at = input.selectionStart;
+      const pos = at === null ? null : clean(input.value.slice(0, at)).length;
+      input.value = next;
+      if (pos !== null) input.setSelectionRange(pos, pos);
+    };
+    input.addEventListener('input', run);
+    input.addEventListener('compositionend', run);
+  }
+
   const askView = $('askView');
   const askBody = $('askBody');
   const askSave = $('askSave');
@@ -267,6 +295,8 @@
       val.textContent = profile ? text || 'Add' : '';
       val.classList.toggle('empty', !text);
     });
+    $('exportBtn').disabled = !profile || saving;
+    $('importBtn').disabled = !profile || saving;
     const msg = $('infoMsg');
     msg.classList.toggle('err', loadFailed);
     note(msg, profile ? '' : loadFailed ? "Couldn't load your info. Go back and try again." : 'Loading\u2026');
@@ -276,6 +306,7 @@
     const next = k && profile ? k : null;
     const last = field;
     field = next;
+    note($('ioMsg'), '');
     $('infoList').hidden = !!field;
     askView.hidden = !field;
     $('editTitle').hidden = !!field;
@@ -357,7 +388,9 @@
         input.min = '1900-01-01';
         input.max = max.getFullYear() + '-' + String(max.getMonth() + 1).padStart(2, '0') + '-' + String(max.getDate()).padStart(2, '0');
       }
+      if (f.type === 'url') input.maxLength = 300;
       input.value = start;
+      guard(input, f.k);
       const extra = () => {
         if (f.type === 'bio') setHint(clen(input.value) + '/' + f.max);
         if (f.type === 'date') {
@@ -436,6 +469,85 @@
     paintList();
     paintHeader();
   }
+
+  function ioNote(text, bad) {
+    $('ioMsg').classList.toggle('err', !!bad);
+    note($('ioMsg'), text);
+  }
+
+  function exportProfile() {
+    if (!profile) return;
+    const data = {};
+    KEYS.forEach((k) => { data[k] = k === 'languages' ? profile[k] || [] : profile[k] || null; });
+    const json = JSON.stringify({ app: 'authosca', version: 1, profile: data }, null, 2);
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = el('a');
+    a.href = url;
+    a.download = 'authosca-profile.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ioNote('Exported. The file holds your personal details, so keep it private.');
+  }
+
+  function parseImport(text) {
+    let data;
+    try { data = JSON.parse(text.replace(/^\ufeff/, '')); } catch (_) { throw new Error('That file is not valid JSON.'); }
+    const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    if (!isObject(data) || data.app !== 'authosca' || data.version !== 1 || !isObject(data.profile)) {
+      throw new Error('That is not an Authosca export.');
+    }
+    const given = Object.keys(data.profile);
+    if (given.some((k) => !KEYS.includes(k))) throw new Error('The file has unknown fields.');
+    const all = {};
+    KEYS.forEach((k) => { all[k] = given.includes(k) ? data.profile[k] : profile[k]; });
+    return sanitize(all);
+  }
+
+  async function importProfile(file) {
+    if (saving || !user || !profile) return;
+    if (file.size > MAX_IMPORT_BYTES) return ioNote('File is too large (max 16 KB).', true);
+    const uid = user.id;
+    try {
+      const text = await file.text();
+      if (!user || user.id !== uid || !profile) return;
+      const clean = parseImport(text);
+      const norm = (v) => JSON.stringify(v && v.length ? v : null);
+      const changed = KEYS.filter((k) => norm(clean[k]) !== norm(profile[k]));
+      if (!changed.length) return ioNote('Nothing to change.');
+      const names = changed.map((k) => byKey(k).label).join(', ');
+      if (!window.confirm('Import and replace these details? ' + names)) return;
+      if (saving || !user || user.id !== uid) return;
+      saving = true;
+      paintList();
+      ioNote('Importing\u2026');
+      const d = await call('profile_set', { profile: clean });
+      saving = false;
+      if (!user || user.id !== uid) return;
+      if (d.error) {
+        paintList();
+        return ioNote(d.error, true);
+      }
+      profile = d.profile;
+      paintList();
+      paintHeader();
+      ioNote('Imported: ' + names + '.');
+    } catch (err) {
+      saving = false;
+      if (!user || user.id !== uid) return;
+      paintList();
+      ioNote(err.message, true);
+    }
+  }
+
+  $('exportBtn').addEventListener('click', exportProfile);
+  $('importBtn').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) importProfile(file);
+  });
 
   const sheets = { card: $('cardSheet'), profile: $('profileSheet'), edit: $('editSheet') };
   const scrim = $('scrim');
