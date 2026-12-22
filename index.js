@@ -256,7 +256,7 @@
     node.style.setProperty('--p', ratio * 100 + '%');
     node.style.setProperty('--c', profile ? 'hsl(' + Math.round(ratio * 125) + ' 75% 62%)' : 'var(--white-3)');
     node.setAttribute('aria-label', profile ? done + ' of ' + total + ' details added' : 'Details added');
-    $('scoreText').textContent = profile ? done + '/' + total : '\u2013';
+    $('scoreText').textContent = profile ? done : '\u2013';
   }
 
   function paintList() {
