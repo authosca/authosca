@@ -451,3 +451,22 @@ html.splash-on .app .hop { animation: none; }
 .info-note { text-align: center; }
 .req-x, .req-x:hover { background: none; box-shadow: none; }
 html.splash-on .app .shade { animation: none; visibility: hidden; }
+
+.home .gs-legal { justify-content: space-between; gap: 4px; max-width: 440px; margin-inline: auto; padding-inline: var(--gutter); }
+@media (max-width: 340px) { .home .gs-legal a { font-size: 0.59375rem; } }
+.f1 { left: -13%; top: 22%; }
+.f2 { left: 5%; top: -1%; }
+.f3 { left: -4.5%; top: 68%; }
+.f4 { right: -13%; top: 22%; }
+.f5 { right: 5%; top: -1%; }
+.f6 { right: -4.5%; top: 68%; }
+.top > .round { width: 44px; height: 44px; }
+.top > .round svg { width: 22px; height: 22px; stroke-width: 2.2; }
+#profileSheet { background: var(--bg); }
+#editSheet .sheet-hd, #notifSheet .sheet-hd { justify-content: space-between; }
+#editSheet .edit-title, #notifSheet .edit-title { margin-left: auto; text-align: right; }
+.app { transition: opacity 0.3s ease; }
+.app.leaving { opacity: 0; pointer-events: none; }
+.gs.entering { animation: fade 0.35s ease; }
+@keyframes fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }

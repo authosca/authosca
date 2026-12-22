@@ -470,11 +470,6 @@
     paintHeader();
   }
 
-  function ioNote(text, bad) {
-    $('ioMsg').classList.toggle('err', !!bad);
-    note($('ioMsg'), text);
-  }
-
   function exportProfile() {
     if (!profile) return;
     const data = {};
@@ -488,7 +483,6 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    ioNote('Exported. The file holds your personal details, so keep it private.');
   }
 
   function parseImport(text) {
@@ -507,7 +501,7 @@
 
   async function importProfile(file) {
     if (saving || !user || !profile) return;
-    if (file.size > MAX_IMPORT_BYTES) return ioNote('File is too large (max 16 KB).', true);
+    if (file.size > MAX_IMPORT_BYTES) return;
     const uid = user.id;
     try {
       const text = await file.text();
@@ -515,29 +509,26 @@
       const clean = parseImport(text);
       const norm = (v) => JSON.stringify(v && v.length ? v : null);
       const changed = KEYS.filter((k) => norm(clean[k]) !== norm(profile[k]));
-      if (!changed.length) return ioNote('Nothing to change.');
+      if (!changed.length) return;
       const names = changed.map((k) => byKey(k).label).join(', ');
       if (!window.confirm('Import and replace these details? ' + names)) return;
       if (saving || !user || user.id !== uid) return;
       saving = true;
       paintList();
-      ioNote('Importing\u2026');
       const d = await call('profile_set', { profile: clean });
       saving = false;
       if (!user || user.id !== uid) return;
       if (d.error) {
         paintList();
-        return ioNote(d.error, true);
+        return;
       }
       profile = d.profile;
       paintList();
       paintHeader();
-      ioNote('Imported: ' + names + '.');
     } catch (err) {
       saving = false;
       if (!user || user.id !== uid) return;
       paintList();
-      ioNote(err.message, true);
     }
   }
 
@@ -1220,9 +1211,17 @@
 
   logoutBtn.addEventListener('click', async () => {
     logoutBtn.disabled = true;
-    if (sb) await sb.auth.signOut();
-    logoutBtn.disabled = false;
-    apply(null);
+    const app = $('app');
+    app.classList.add('leaving');
+    try {
+      if (!reduceMotion()) await wait(300);
+      document.querySelector('.gs').classList.add('entering');
+      if (sb) await sb.auth.signOut();
+      apply(null);
+    } finally {
+      app.classList.remove('leaving');
+      logoutBtn.disabled = false;
+    }
   });
 
   window.addEventListener('pageshow', (e) => {
