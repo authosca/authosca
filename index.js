@@ -25,7 +25,7 @@
   if (legal[location.hash.slice(1)]) location.replace(legal[location.hash.slice(1)]);
 
   const providerBtns = document.querySelectorAll('[data-provider]');
-  const logoutBtn = $('logoutBtn');
+    const logoutBtn = $('logoutBtn');
   const toggle = $('cardToggle');
 
   let user = null;
@@ -549,7 +549,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { card: $('cardSheet'), profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -580,7 +580,7 @@
     showSheet(name);
     history.pushState({ sheet: name }, '');
     if (name === 'profile' || name === 'notif') loadActivity();
-    if (name !== 'card' && !profile) {
+    if (!profile) {
       loadFailed = false;
       paintList();
       loadProfile();
@@ -591,7 +591,6 @@
     if (history.state && history.state.sheet) history.back();
     else showSheet(null);
   }
-  $('cardBtn').addEventListener('click', () => openSheet('card'));
   $('profileBtn').addEventListener('click', () => openSheet('profile'));
   $('editBtn').addEventListener('click', () => openSheet('edit'));
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
@@ -650,6 +649,7 @@
   function schedule(delay) {
     clearTimeout(autoTimer);
     if (!user || !apps.length || reduceMotion()) return;
+    if (index % (apps.length + 1) === 0 && heroSlide.classList.contains('qr-on')) return;
     autoTimer = setTimeout(() => {
       if (!document.hidden && !openName && downX === null) go(index + 1);
       else schedule();
@@ -1023,10 +1023,18 @@
     renderApps([]);
   }
 
+  // The logo gives way to the QR once loading is done and the card is on
+  let revealed = false;
+  function syncQr() {
+    const on = revealed && cardActive && !!$('cardQr').firstChild;
+    heroSlide.classList.toggle('qr-on', on);
+    $('cardQr').setAttribute('aria-hidden', String(!on));
+    schedule();
+  }
+
   function showQr(text) {
     const box = $('cardQr');
     box.replaceChildren();
-    box.hidden = true;
     if (!text || typeof window.qrcode !== 'function') return;
     try {
       const qr = window.qrcode(0, 'L');
@@ -1048,7 +1056,7 @@
       p.setAttribute('fill', '#171b1a');
       svg.appendChild(p);
       box.appendChild(svg);
-      box.hidden = false;
+      syncQr();
     } catch (_) {}
   }
 
@@ -1071,7 +1079,7 @@
   function setActive(on) {
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
-    $('cardBtn').disabled = !cardId || !on;
+    syncQr();
   }
 
   async function flipCard() {
@@ -1127,7 +1135,6 @@
     if (!user) return;
     const name = displayName();
     $('hdName').textContent = name;
-    $('cardName').textContent = name;
     const url = (profile && profile.avatar_url) || oauthAvatar;
     const key = name + '|' + url;
     if (key !== lastAvatar) {
@@ -1154,7 +1161,6 @@
 
     const name = displayName();
     $('hdName').textContent = name;
-    $('cardName').textContent = name;
     lastAvatar = name + '|' + oauthAvatar;
     return paintAvatar($('avatar'), name, oauthAvatar);
   }
@@ -1166,6 +1172,7 @@
       if (isNew) {
         showSheet(null);
         showSplash();
+        revealed = false;
         const avatarReady = render();
         window.scrollTo(0, 0);
         const uid = user.id;
@@ -1177,7 +1184,11 @@
             wait(MIN_SPLASH),
           ]),
           wait(MAX_SPLASH),
-        ]).then(() => { if (user && user.id === uid) hideSplash(); });
+        ]).then(() => {
+          if (!user || user.id !== uid) return;
+          hideSplash();
+          setTimeout(() => { if (user && user.id === uid) { revealed = true; syncQr(); } }, 1000);
+        });
         startPolling();
       }
       body.classList.add('signed-in');

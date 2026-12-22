@@ -509,3 +509,15 @@ html.splash-on .app .hop { animation: none; }
 .req-meta { flex: none; white-space: nowrap; }
 .req-cta .note-btn { white-space: nowrap; }
 @media (max-width: 359px) { .req-row { gap: 6px; } .req-cta { gap: 6px; } .req-cta .note-btn { padding: 0 10px; font-size: 0.8125rem; } }
+
+.top .power { width: 44px; height: 44px; }
+.hop { display: grid; place-items: center; }
+.hop > * { grid-area: 1 / 1; }
+.app .hop .brand { transition: opacity 0.35s ease 0.35s; }
+.hero-qr { z-index: 1; width: calc(var(--card) * 0.7); aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--white); opacity: 0; visibility: hidden; transition: opacity 0.35s ease, visibility 0s linear 0.35s; }
+.hero-qr svg { display: block; width: 100%; height: 100%; }
+.qr-on .hop { animation: none; }
+.app .qr-on .hop .brand { opacity: 0; transition-delay: 0s; }
+.qr-on .hero-qr { opacity: 1; visibility: visible; transition: opacity 0.35s ease 0.35s, visibility 0s linear 0.35s; }
+.qr-on .shade { visibility: hidden; }
+.top-actions { flex: none; display: flex; align-items: center; gap: 10px; }
