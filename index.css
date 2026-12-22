@@ -384,9 +384,8 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .set-msg { margin: 10px 4px 0; font-size: 0.8125rem; line-height: 1.45; color: var(--white-3); }
 .set-msg.err { color: var(--error); }
 .set-msg[hidden] { display: none; }
-.grp-title { margin: 18px 6px 8px; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
-.grp-title:first-child { margin-top: 0; }
 .grp { overflow: hidden; border-radius: 18px; background: var(--bg); }
+.grp + .grp { margin-top: 20px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.9375rem; text-align: left; cursor: pointer; }
 .row + .row { border-top: 1px solid var(--line); }
 .row:focus-visible { outline-offset: -3px; }

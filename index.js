@@ -239,7 +239,9 @@
         rows[k] = { btn, val };
         grp.appendChild(btn);
       });
-      $('infoGroups').append(el('h3', 'grp-title', title), grp);
+      grp.setAttribute('role', 'group');
+      grp.setAttribute('aria-label', title);
+      $('infoGroups').appendChild(grp);
     });
   }
 
