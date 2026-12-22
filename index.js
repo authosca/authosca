@@ -254,7 +254,6 @@
     const done = filled.length;
     const node = $('score');
     node.style.setProperty('--p', ratio * 100 + '%');
-    node.style.setProperty('--c', profile ? 'hsl(' + Math.round(ratio * 125) + ' 75% 62%)' : 'var(--white-3)');
     node.setAttribute('aria-label', profile ? done + ' of ' + total + ' details added' : 'Details added');
     $('scoreText').textContent = profile ? done : '\u2013';
   }
@@ -367,7 +366,6 @@
       };
       readValue = () => (input.validity.badInput ? null : input.value);
       input.addEventListener('input', () => {
-        input.classList.remove('bad');
         note(askMsg, '');
         extra();
         changed();
