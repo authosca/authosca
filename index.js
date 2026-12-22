@@ -21,7 +21,7 @@
   };
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const legal = { terms: '/T&C', policies: '/R&P', copyrights: '/C&L', guidelines: '/Guide', certificates: '/Guide' };
+  const legal = { terms: '/T&C', policies: '/R&P', copyrights: '/C&L', guidelines: '/Guidelines', certificates: '/Guidelines' };
   if (legal[location.hash.slice(1)]) location.replace(legal[location.hash.slice(1)]);
 
   const providerBtns = document.querySelectorAll('[data-provider]');
