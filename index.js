@@ -701,7 +701,6 @@
   const askLayer = $('askLayer');
   const reqStack = $('reqStack');
   const appRoot = $('app');
-  const openInfo = new Set();
   const reqNodes = new Map();
   let frontId = null;
   let frontSince = 0;
@@ -836,22 +835,10 @@
 
   function noteCard(r) {
     const card = el('article', 'note');
-    const head = noteHead(r);
-    const key = keyOf(r);
-    const date = new Date(r.official && !r.notice ? user && user.created_at : r.created_at);
-    const when = el('p', 'note-when', isNaN(date) ? 'Date unavailable' : date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }));
-    const info = el('button', 'note-info', 'i');
-    info.type = 'button';
-    info.setAttribute('aria-label', 'Date and time');
-    info.setAttribute('aria-expanded', String(openInfo.has(key)));
-    when.hidden = !openInfo.has(key);
-    info.addEventListener('click', () => {
-      if (!openInfo.delete(key)) openInfo.add(key);
-      when.hidden = !openInfo.has(key);
-      info.setAttribute('aria-expanded', String(openInfo.has(key)));
-    });
-    head.appendChild(info);
-    card.append(head, when, el('p', 'note-text', noteText(r)));
+    const from = details[r.id] || {};
+    const side = r.official || r.notice ? r.kind || 'Announcement'
+      : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
+    card.append(noteHead(r), el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
     return card;
   }
 
@@ -1005,7 +992,6 @@
     feedAt = 0;
     activityReady = false;
     notesSig = null;
-    openInfo.clear();
     deadlines.clear();
     answering.clear();
     failures.clear();

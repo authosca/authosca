@@ -470,3 +470,10 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .gs.entering { animation: fade 0.35s ease; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
+
+#editSheet, #notifSheet { background: var(--bg); }
+#editSheet :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
+#editSheet .sheet-hd .round, #notifSheet .sheet-hd .round { order: 2; margin-left: auto; }
+#editSheet .edit-title, #notifSheet .edit-title { margin-left: 0; text-align: left; }
+.notes { gap: 12px; padding: 4px 0; }
+.note { padding: 14px 16px; border-radius: 18px; background: var(--surface); }
