@@ -479,7 +479,7 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 
 .dock { flex: none; width: 100%; max-width: 440px; margin-inline: auto; padding-inline: var(--gutter); }
 .dome { position: relative; aspect-ratio: 360 / 112; }
-.dome-art { display: block; width: 100%; height: 100%; overflow: visible; clip-path: inset(-40px -40px 0); }
+.dome-art { display: block; width: 100%; height: 100%; overflow: visible; }
 .dome-edge { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .dome-glow { fill: none; stroke: rgba(235, 235, 235, 0.22); stroke-width: 3; filter: blur(5px); }
 .donut-ring { fill: var(--surface); }
@@ -499,8 +499,3 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .home .copy { position: absolute; top: calc(50% + var(--qr) * 0.35 + 18px); left: 0; right: 0; max-width: 440px; margin: 0 auto; padding-inline: var(--gutter); }
 @media (max-height: 700px) { .home { --qr: min(230px, 58vw, 19vh); } }
 @media (max-height: 560px) { .home .stage { position: relative; top: auto; translate: none; margin-inline: calc(var(--gutter) * -1); } .home .copy { position: static; margin-top: 4px; padding-inline: 0; } }
-.orbit { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 22 200; stroke-dashoffset: 27; opacity: 0; transition: opacity 0.4s ease; }
-.orbit-soft { stroke-width: 11; stroke-opacity: 0.75; filter: blur(7px); }
-.dock:has(.power[aria-checked="true"]) .orbit { opacity: 1; animation: orbit 4.5s linear infinite; }
-@keyframes orbit { to { stroke-dashoffset: -105; } }
-@media (prefers-reduced-motion: reduce) { .orbit { display: none; } }
