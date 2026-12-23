@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://nxmrdvivltobtdfanojc.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@700&family=Tinos:ital,wght@1,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
   <script>
     try {
@@ -112,21 +112,17 @@
 
     <section class="sheet" id="profileSheet" role="dialog" aria-modal="true" aria-label="Settings" tabindex="-1" inert>
       <header class="set-top">
-        <button class="glyph shut" type="button" data-close aria-label="Close"><svg width="12" height="12" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M1.1 1.1l12.8 12.8M13.9 1.1 1.1 13.9"/></svg></button>
-        <h2>Settings</h2>
-        <button class="glyph" type="button" id="infoBtn" aria-label="About">i</button>
-      </header>
-      <div class="sheet-body">
-        <button class="set-me" id="setProfile" type="button"><span class="ring" id="score" role="img" aria-label="Details added"><span class="avatar" id="setAv" aria-hidden="true"></span></span><span><b id="setNick"></b><small id="setLegal"></small></span></button>
-      </div>
-    </section>
-
-    <section class="sheet" id="aboutSheet" role="dialog" aria-modal="true" aria-label="About" tabindex="-1" inert>
-      <header class="set-top">
         <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <h2>Settings</h2>
+        <button class="glyph" type="button" id="infoBtn" aria-label="About" aria-controls="about" aria-expanded="false">i</button>
       </header>
-      <div class="sheet-body">
-        <div class="about-box"><nav aria-label="Legal"><a href="/T&amp;C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Terms &amp; Conditions</a><a href="/C&amp;L"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Copyrights &amp; Licenses</a><a href="/R&amp;P"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Rules &amp; Policies</a><a href="/Guidelines"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Guidelines</a></nav><p><span>Version: A1.00</span><span>Changes: 00/00/00</span></p></div>
+      <div class="set-main">
+      <div class="sheet-body" id="setBody">
+        <h3 class="set-label">General</h3>
+        <button class="set-row" id="setProfile" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 20.5v-1a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v1z"/></svg><span>Account</span><svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+        <div class="about-shade" id="aboutShade"></div>
+        <div class="about" id="about" role="region" aria-label="About" inert><nav aria-label="Legal"><a href="/T&amp;C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Terms &amp; Conditions</a><a href="/C&amp;L"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Copyrights &amp; Licenses</a><a href="/R&amp;P"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Rules &amp; Policies</a></nav><p><span><a href="/Guidelines" aria-label="Guidelines">?</a> Version: A1.00</span><span>Changes: 00/00/00</span></p></div>
       </div>
     </section>
 

@@ -108,7 +108,6 @@
     ['Addresses', ['home_address', 'work_address']],
   ];
   const KEYS = FORM.map((f) => f.k);
-  const WEIGHT = { nickname: 3, legal_name: 3, birthday: 2, avatar_url: 2 };
 
   const NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M} .'\u2019-]*$/u;
   const ADDR_RE = /^[\p{L}\p{M}\p{N} ,.#'\u2019\/-]+$/u;
@@ -274,18 +273,7 @@
     });
   }
 
-  function paintScore() {
-    const total = FORM.length;
-    const filled = profile ? FORM.filter((f) => show(f)) : [];
-    const sum = (list) => list.reduce((n, f) => n + (WEIGHT[f.k] || 1), 0);
-    const ratio = sum(filled) / sum(FORM);
-    const node = $('score');
-    node.style.setProperty('--p', ratio * 100 + '%');
-    node.setAttribute('aria-label', profile ? filled.length + ' of ' + total + ' details added' : 'Details added');
-  }
-
   function paintList() {
-    paintScore();
     FORM.forEach((f) => {
       const { btn, val } = rows[f.k];
       const text = profile ? show(f) : '';
@@ -536,7 +524,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), about: $('aboutSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -545,17 +533,26 @@
   function showSheet(name) {
     if (name === openName) return;
     if (!openName) opener = document.activeElement;
+    const last = openName;
     openName = name;
+    const about = name === 'about';
+    $('about').classList.toggle('open', about);
+    $('about').toggleAttribute('inert', !about);
+    $('aboutShade').classList.toggle('open', about);
+    $('setBody').toggleAttribute('inert', about);
+    $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
-      const open = k === name;
+      const open = k === name || (k === 'profile' && about);
       sheets[k].classList.toggle('open', open);
-      sheets[k].toggleAttribute('inert', k !== name);
+      sheets[k].toggleAttribute('inert', !open);
     });
     scrim.classList.toggle('open', name === 'notif');
     home.classList.toggle('away', !!name && name !== 'notif');
     home.toggleAttribute('inert', !!name);
-    if (name) {
+    if (about || (last === 'about' && name === 'profile')) {
+      $('infoBtn').focus({ preventScroll: true });
+    } else if (name) {
       const target = sheets[name].querySelector('[data-close]') || sheets[name];
       target.focus({ preventScroll: true });
     } else {
@@ -582,7 +579,8 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
-  $('infoBtn').addEventListener('click', () => openSheet('about'));
+  $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
+  $('aboutShade').addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
     if (!$('askLayer').classList.contains('open')) closeSheet();
@@ -1016,14 +1014,11 @@
     if (!user) return;
     const name = displayName();
     $('hdName').textContent = name;
-    $('setNick').textContent = (profile && profile.nickname) || name;
-    $('setLegal').textContent = (profile && profile.legal_name) || 'Add your legal name';
     const url = (profile && profile.avatar_url) || oauthAvatar;
     const key = name + '|' + url;
     if (key !== lastAvatar) {
       lastAvatar = key;
       paintAvatar($('avatar'), name, url);
-      paintAvatar($('setAv'), name, url);
     }
   }
 
@@ -1046,9 +1041,6 @@
     const name = displayName();
     $('hdName').textContent = name;
     lastAvatar = name + '|' + oauthAvatar;
-    $('setNick').textContent = (profile && profile.nickname) || name;
-    $('setLegal').textContent = (profile && profile.legal_name) || 'Add your legal name';
-    paintAvatar($('setAv'), name, oauthAvatar);
     return paintAvatar($('avatar'), name, oauthAvatar);
   }
 
