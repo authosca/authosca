@@ -537,7 +537,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), about: $('aboutSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -547,7 +547,6 @@
     if (name === openName) return;
     if (!openName) opener = document.activeElement;
     openName = name;
-    $('about').hidden = true;
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
       const open = k === name || (k === 'profile' && name === 'edit');
@@ -555,7 +554,7 @@
       sheets[k].toggleAttribute('inert', k !== name);
     });
     scrim.classList.toggle('open', name === 'notif');
-    home.classList.toggle('away', name === 'profile' || name === 'edit');
+    home.classList.toggle('away', !!name && name !== 'notif');
     home.toggleAttribute('inert', !!name);
     if (name) {
       const target = sheets[name].querySelector('[data-close]') || sheets[name];
@@ -584,9 +583,7 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
-  $('setUpgrade').addEventListener('click', (e) => { e.target.textContent = 'Coming soon'; });
-  $('infoBtn').addEventListener('click', () => { $('about').hidden = false; });
-  $('about').addEventListener('click', (e) => { if (e.target === $('about')) $('about').hidden = true; });
+  $('infoBtn').addEventListener('click', () => openSheet('about'));
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
     if (!$('askLayer').classList.contains('open')) closeSheet();
