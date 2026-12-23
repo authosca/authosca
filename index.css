@@ -452,9 +452,9 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .set-top, #profileSheet .sheet-body, #editSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
 .set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(6px, env(safe-area-inset-top)) 12px 2px; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
-.back svg { width: 20px; height: 20px; }
-#infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.15rem; font-weight: 700; line-height: 1; }
-.sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.125rem; font-weight: 700; color: #fff; }
+.back svg { width: 18px; height: 18px; }
+#infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
+.sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: #fff; }
 #editSheet { outline: none; }
 #profileSheet .sheet-body, #editSheet .sheet-body { padding-top: 8px; }
 #profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
@@ -466,13 +466,14 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .about-shade.open { opacity: 1; visibility: visible; transition: opacity 0.4s ease; }
 .about { position: absolute; top: 6px; left: 0; right: 0; max-height: calc(100% - 6px); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-block: 1px solid var(--line); visibility: hidden; transform: translateY(calc(-100% - 6px)); transition: transform 0.4s var(--ease-out), visibility 0s linear 0.4s; }
 .about.open { visibility: visible; transform: none; transition: transform 0.4s var(--ease-out); }
-.about a { display: flex; align-items: center; gap: 18px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); color: var(--white-2); font-weight: 500; }
+.about a { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 20px; font-size: 0.875rem; border-bottom: 1px solid var(--line); color: var(--white-2); font-weight: 500; }
+.about nav svg { width: 16px; height: 16px; }
 .about a:focus-visible { outline-offset: -3px; }
-.about p { display: flex; justify-content: space-between; margin: 0; padding: 14px 24px; font-size: 0.875rem; color: var(--muted); }
-.about p a { display: inline; min-height: 0; margin: -12px -8px; padding: 12px 8px; border: 0; color: inherit; font-weight: 700; text-decoration: none; }
+.about p { display: flex; justify-content: space-between; margin: 0; padding: 12px 20px; font-size: 0.75rem; color: var(--muted); }
+.about p a { font-size: inherit; display: inline; min-height: 0; margin: -12px -8px; padding: 12px 8px; border: 0; color: var(--text); font-weight: 700; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .about, .about.open, .about-shade, .about-shade.open { transition-duration: 0.01s; } }
-.set-label { margin: 0; padding: 22px 24px 10px; font-size: 0.875rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-.set-row { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 60px; padding: 0 24px; border: 0; border-block: 1px solid var(--line); background: var(--surface); color: var(--white-2); font: inherit; font-size: 1.0625rem; font-weight: 500; text-align: left; cursor: pointer; }
+.set-label { margin: 0; padding: 18px 20px 8px; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.set-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-block: 1px solid var(--line); background: var(--surface); color: var(--white-2); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; cursor: pointer; }
 .set-row span { flex: 1; }
 .set-row .chev { color: var(--muted); }
 .set-row:focus-visible { outline-offset: -3px; }
