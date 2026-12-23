@@ -306,7 +306,6 @@
     field = next;
     $('infoList').hidden = !!field;
     askView.hidden = !field;
-    $('editTitle').hidden = !!field;
     if (!field) {
       if (last) {
         $('editBody').scrollTop = 0;
@@ -549,7 +548,7 @@
     openName = name;
     if (name !== 'edit') showField(null);
     Object.keys(sheets).forEach((k) => {
-      const open = k === name || (k === 'profile' && name === 'edit');
+      const open = k === name;
       sheets[k].classList.toggle('open', open);
       sheets[k].toggleAttribute('inert', k !== name);
     });
