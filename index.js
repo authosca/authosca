@@ -279,11 +279,9 @@
     const filled = profile ? FORM.filter((f) => show(f)) : [];
     const sum = (list) => list.reduce((n, f) => n + (WEIGHT[f.k] || 1), 0);
     const ratio = sum(filled) / sum(FORM);
-    const done = filled.length;
     const node = $('score');
     node.style.setProperty('--p', ratio * 100 + '%');
-    node.setAttribute('aria-label', profile ? done + ' of ' + total + ' details added' : 'Details added');
-    $('scoreText').textContent = profile ? done : '\u2013';
+    node.setAttribute('aria-label', profile ? filled.length + ' of ' + total + ' details added' : 'Details added');
   }
 
   function paintList() {
@@ -556,7 +554,8 @@
       sheets[k].classList.toggle('open', open);
       sheets[k].toggleAttribute('inert', k !== name);
     });
-    scrim.classList.toggle('open', !!name);
+    scrim.classList.toggle('open', name === 'notif');
+    home.classList.toggle('away', name === 'profile' || name === 'edit');
     home.toggleAttribute('inert', !!name);
     if (name) {
       const target = sheets[name].querySelector('[data-close]') || sheets[name];
@@ -582,11 +581,9 @@
     else showSheet(null);
   }
   $('profileBtn').addEventListener('click', () => openSheet('profile'));
-  $('editBtn').addEventListener('click', () => openSheet('edit'));
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
-  $('setSwitch').addEventListener('click', () => $('logoutBtn').click());
   $('setUpgrade').addEventListener('click', (e) => { e.target.textContent = 'Coming soon'; });
   $('infoBtn').addEventListener('click', () => { $('about').hidden = false; });
   $('about').addEventListener('click', (e) => { if (e.target === $('about')) $('about').hidden = true; });
