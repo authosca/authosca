@@ -450,14 +450,14 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .home { padding-bottom: env(safe-area-inset-bottom); }
 #profileSheet, #editSheet { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }
 .set-top, #profileSheet .sheet-body, #editSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
-.set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(6px, env(safe-area-inset-top)) 12px 2px; }
+.set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .back svg { width: 18px; height: 18px; }
 #infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
 .sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: #fff; }
 #editSheet { outline: none; }
 #profileSheet .sheet-body, #editSheet .sheet-body { padding-top: 8px; }
-#profileSheet .set-top, #editSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
+#profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #profileSheet .sheet-body { padding: 0 0 max(20px, env(safe-area-inset-bottom)); }
 .set-top { position: relative; z-index: 2; flex: none; }
 .set-main { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 440px; margin-inline: auto; overflow: hidden; }
