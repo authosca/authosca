@@ -645,11 +645,11 @@
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   };
 
-  function noteText(r) {
+  function noteText(r, when = '') {
     if (r.official || r.notice) return r.text;
     if (r.event) return r.status === 'enabled'
-      ? 'Your Authcard was activated. Apps can now ask for Auth with it.'
-      : "Your Authcard was deactivated. Apps can't use it until you turn it back on.";
+      ? 'Your Authcard was activated' + when + '. Apps can now ask for Auth with it.'
+      : 'Your Authcard was deactivated' + when + ". Apps can't use it until you turn it back on.";
     const status = statusOf(r);
     if (status === 'pending') return 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return 'Authenticated with your Authcard. Shared: ' + listScopes(r.granted) + '.';
@@ -787,8 +787,14 @@
   function noteCard(r) {
     const card = el('article', 'note');
     const from = details[r.id] || {};
-    const side = r.official || r.notice || r.event ? r.kind || 'Announcement'
+    const side = r.official || r.notice ? r.kind || 'Announcement'
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
+    if (r.event) {
+      const at = new Date(r.created_at);
+      const when = isNaN(at) ? '' : ' on ' + at.toLocaleDateString('en-US', { dateStyle: 'medium' }) + ' at ' + at.toLocaleTimeString('en-US', { timeStyle: 'short' });
+      card.append(el('p', 'note-text', noteText(r, when)));
+      return card;
+    }
     card.append(noteHead(r), el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
     return card;
   }
