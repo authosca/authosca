@@ -447,6 +447,7 @@ html.splash-on .app .shade { animation: none; visibility: hidden; }
 .notes { gap: 12px; padding: 4px 0; }
 .note { padding: 14px 16px; }
 .note > .note-text:first-child { margin-top: 0; }
+:is(.note, .req) > .note-text:only-child { margin: 0; text-align: justify; text-align-last: center; }
 
 .home { padding-bottom: env(safe-area-inset-bottom); }
 #profileSheet, #editSheet { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }

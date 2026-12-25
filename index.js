@@ -761,6 +761,7 @@
   };
 
   function fillNotice(node, r) {
+    if (r.event) return node.replaceChildren(el('p', 'note-text notice-text', noteText(r)));
     const head = noteHead(r);
     node.replaceChildren(head, el('p', 'note-text notice-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user.created_at : r.created_at), r.kind || 'Announcement'));
   }
