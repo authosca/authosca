@@ -584,7 +584,7 @@
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
   document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
     if (!$('askLayer').classList.contains('open')) closeSheet();
-    else { const x = document.querySelector('.req.front .req-x'); if (x) x.click(); }
+    else closeFront();
   });
   document.addEventListener('touchstart', () => {}, { passive: true });
   window.addEventListener('popstate', () => {
@@ -622,8 +622,10 @@
   let requests = [];
   let notices = [];
   let flash = null;
-  let flashTimer = null;
-  const FLASH_MS = 2500;
+  let closeTimer = null;
+  const CLOSE_MS = 1500;
+  const WELCOME_MS = 2500;
+  const TAP_GUARD_MS = 200;
   let activityReady = false;
   let details = {};
   let feedAt = 0;
@@ -744,12 +746,8 @@
       localStorage.setItem(eventsKey(), JSON.stringify(list));
     } catch (_) {}
     flash = event;
-    clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => {
-      flash = null;
-      paintStack();
-    }, FLASH_MS);
     paintNotes();
+    armClose();
   }
 
   function footer(start, end) {
@@ -764,18 +762,27 @@
 
   function fillNotice(node, r) {
     const head = noteHead(r);
-    const close = el('button', 'req-x');
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Dismiss');
-    const icon = svgEl('svg', { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'aria-hidden': 'true' });
-    icon.appendChild(svgEl('path', { d: 'M6 6l12 12M18 6 6 18' }));
-    close.appendChild(icon);
-    close.addEventListener('click', () => {
-      if (frontId === keyOf(r) && Date.now() - frontSince > 600) dismiss(keyOf(r));
-    });
-    if (!r.event) head.appendChild(close);
     node.replaceChildren(head, el('p', 'note-text notice-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user.created_at : r.created_at), r.kind || 'Announcement'));
   }
+
+  const autoCloses = (key) => key === 'card' || key === 'official' || String(key).startsWith('notice:');
+
+  function closeFront() {
+    if (!user || !autoCloses(frontId)) return;
+    if (frontId !== 'card') return dismiss(frontId);
+    flash = null;
+    paintStack();
+  }
+
+  function armClose() {
+    clearTimeout(closeTimer);
+    if (document.hidden || !autoCloses(frontId)) return;
+    closeTimer = setTimeout(closeFront, frontId === 'official' ? WELCOME_MS : CLOSE_MS);
+  }
+
+  askLayer.addEventListener('click', (e) => {
+    if (!e.target.closest('.req') && Date.now() - frontSince > TAP_GUARD_MS) closeFront();
+  });
 
   function noteCard(r) {
     const card = el('article', 'note');
@@ -855,6 +862,7 @@
       frontId = next;
       frontSince = Date.now();
       if (next) reqNodes.get(next).focus({ preventScroll: true });
+      armClose();
     }
   }
 
@@ -928,7 +936,6 @@
     requests = [];
     notices = [];
     flash = null;
-    clearTimeout(flashTimer);
     details = {};
     feedAt = 0;
     activityReady = false;
@@ -1025,6 +1032,7 @@
   }
 
   document.addEventListener('visibilitychange', () => {
+    armClose();
     if (!document.hidden && user) loadActivity();
   });
 
