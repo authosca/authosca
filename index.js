@@ -648,8 +648,8 @@
   function noteText(r, when = '') {
     if (r.official || r.notice) return r.text;
     if (r.event) return r.status === 'enabled'
-      ? 'Your Authcard was activated' + when + '. Apps can now ask for Auth with it.'
-      : 'Your Authcard was deactivated' + when + ". Apps can't use it until you turn it back on.";
+      ? 'Your Authcard was activated' + when + '. Apps can now ask for Auth with it, and you can grant or deny each request.'
+      : 'Your Authcard was deactivated' + when + ". Apps can't use it to sign you in or get your information until you turn it back on.";
     const status = statusOf(r);
     if (status === 'pending') return 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return 'Authenticated with your Authcard. Shared: ' + listScopes(r.granted) + '.';
