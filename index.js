@@ -261,7 +261,7 @@
         const val = el('span', 'row-val');
         btn.append(el('span', null, byKey(k).label), val);
         btn.addEventListener('click', () => {
-          history.pushState({ sheet: 'edit', field: k }, '');
+          pushSheet({ sheet: 'edit', field: k });
           showField(k);
         });
         rows[k] = { btn, val };
@@ -402,7 +402,7 @@
       return;
     }
     if (JSON.stringify(value) === JSON.stringify(current(k))) {
-      history.back();
+      goBack();
       return;
     }
     let clean;
@@ -435,7 +435,7 @@
     paintList();
     paintHeader();
     $('infoLive').textContent = byKey(k).label + ' saved.';
-    if (field === k) history.back();
+    if (field === k) goBack();
   }
 
   askView.addEventListener('submit', (e) => {
@@ -529,6 +529,18 @@
   const home = $('home');
   let openName = null;
   let opener = null;
+  let goingBack = false;
+  const DOC = Date.now() + '-' + Math.random();
+  const ownState = () => (history.state && history.state.doc === DOC ? history.state : null);
+  const pushSheet = (state) => history.pushState({ ...state, doc: DOC }, '');
+  const dropStaleState = () => { if (history.state && history.state.sheet && !ownState()) history.replaceState(null, ''); };
+  dropStaleState();
+
+  function goBack() {
+    if (goingBack) return;
+    goingBack = true;
+    history.back();
+  }
 
   function showSheet(name) {
     if (name === openName) return;
@@ -560,9 +572,9 @@
     }
   }
   function openSheet(name) {
-    if (!user) return;
+    if (!user || goingBack || name === openName) return;
     showSheet(name);
-    history.pushState({ sheet: name }, '');
+    pushSheet({ sheet: name });
     if (name === 'profile' || name === 'notif') loadActivity();
     if (!profile) {
       loadFailed = false;
@@ -572,7 +584,7 @@
   }
   function closeSheet() {
     if (!openName) return;
-    if (history.state && history.state.sheet) history.back();
+    if (ownState()) goBack();
     else showSheet(null);
   }
   $('profileBtn').addEventListener('click', () => openSheet('profile'));
@@ -590,7 +602,9 @@
   });
   document.addEventListener('touchstart', () => {}, { passive: true });
   window.addEventListener('popstate', () => {
-    const state = (user && history.state) || {};
+    goingBack = false;
+    dropStaleState();
+    const state = (user && ownState()) || {};
     showSheet(state.sheet || null);
     showField(state.sheet === 'edit' ? state.field : null);
   });
@@ -1165,7 +1179,9 @@
   });
 
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) providerBtns.forEach((b) => { b.disabled = false; });
+    if (!e.persisted) return;
+    goingBack = false;
+    providerBtns.forEach((b) => { b.disabled = false; });
   });
 
   buildList();
