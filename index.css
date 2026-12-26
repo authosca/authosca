@@ -316,7 +316,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 
 
 #profileSheet { height: calc(100vh - 80px); height: calc(100dvh - 80px); outline: none; }
-#editSheet, #notifSheet { z-index: 21; height: calc(100vh - 80px); height: calc(100dvh - 80px); }
+#editSheet, #notifSheet, #providersSheet, #authcardSheet { z-index: 21; height: calc(100vh - 80px); height: calc(100dvh - 80px); }
 .info-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-height: 170px; padding: 20px; border-radius: 26px; background: var(--light-grad); color: #101211; }
 .info-card h3 { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
 .info-card p { max-width: 18em; margin: 6px 0 14px; font-size: 0.875rem; line-height: 1.45; color: rgba(16, 18, 17, 0.74); }
@@ -404,24 +404,22 @@ html.splash-on .app .hop { animation: none; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
 
-#editSheet, #notifSheet { background: var(--bg); }
+#editSheet, #notifSheet, #providersSheet, #authcardSheet { background: var(--bg); }
 #editSheet :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
 .note { padding: 14px 16px; }
-.note > .note-text:first-child { margin-top: 0; }
-:is(.note, .req) > .note-text:only-child { margin: 0; text-align: left; }
 
 .home { padding-bottom: env(safe-area-inset-bottom); }
-#profileSheet, #editSheet { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }
+#profileSheet, #editSheet, #providersSheet, #authcardSheet { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }
 .set-top, #profileSheet .sheet-body, #editSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
 .set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .back svg { width: 18px; height: 18px; }
 #infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
 .sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: #fff; }
-#editSheet { outline: none; }
+#editSheet, #providersSheet, #authcardSheet { outline: none; }
 #profileSheet .sheet-body, #editSheet .sheet-body { padding-top: 8px; }
 #profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #profileSheet .sheet-body { padding: 0 0 max(20px, env(safe-area-inset-bottom)); }
@@ -441,6 +439,7 @@ html.splash-on .app .hop { animation: none; }
 .set-label { margin: 0; padding: 18px 20px 8px; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .set-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-block: 1px solid var(--line); background: var(--surface); color: var(--white-2); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; cursor: pointer; }
 .set-row span { flex: 1; }
+.set-row + .set-row { border-top: 0; }
 .set-row svg { flex: none; color: var(--muted); }
 .set-row:focus-visible { outline-offset: -3px; }
 .set-card { align-items: flex-start; min-height: 112px; padding-block: 18px 14px; }
@@ -471,10 +470,11 @@ html.splash-on .app .hop { animation: none; }
 @media (max-height: 560px) { .home .stage { position: relative; top: auto; translate: none; margin-inline: calc(var(--gutter) * -1); } .home .copy { position: static; margin-top: 4px; padding-inline: 0; } }
 .home { transition: opacity 0.2s ease 0.2s; }
 .home.away { opacity: 0; transition: opacity 0.2s ease; }
-#profileSheet, #editSheet { transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
-#profileSheet.open, #editSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
-@media (prefers-reduced-motion: reduce) { .home, .home.away, #profileSheet, #profileSheet.open, #editSheet, #editSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
+#profileSheet, #editSheet, #providersSheet, #authcardSheet { transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
+#profileSheet.open, #editSheet.open, #providersSheet.open, #authcardSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
+@media (prefers-reduced-motion: reduce) { .home, .home.away, #profileSheet, #profileSheet.open, #editSheet, #editSheet.open, #providersSheet, #providersSheet.open, #authcardSheet, #authcardSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
 .logo { width: var(--card); height: var(--card); object-fit: contain; }
 .app .logo { transition: opacity 0.35s ease 0.35s; }
 .app .qr-on .logo { opacity: 0; transition-delay: 0s; }
 .gs .hop { animation: none; }
+.gs .stage { margin-bottom: calc(var(--card) * -0.2 - 8px); }

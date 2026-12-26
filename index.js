@@ -524,7 +524,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -579,6 +579,8 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
+  $('setProviders').addEventListener('click', () => openSheet('providers'));
+  $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
   $('aboutShade').addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
@@ -621,9 +623,7 @@
   const failures = new Map();
   let requests = [];
   let notices = [];
-  let flash = null;
   let closeTimer = null;
-  const CLOSE_MS = 1500;
   const WELCOME_MS = 2500;
   const TAP_GUARD_MS = 200;
   let activityReady = false;
@@ -647,9 +647,6 @@
 
   function noteText(r, when = '') {
     if (r.official || r.notice) return r.text;
-    if (r.event) return r.status === 'enabled'
-      ? 'Your Authcard was activated' + when + '. Apps can now ask for Auth with it, and you can grant or deny each request.'
-      : 'Your Authcard was deactivated' + when + ". Apps can't use it to sign you in or get your information until you turn it back on.";
     const status = statusOf(r);
     if (status === 'pending') return 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return 'Authenticated with your Authcard. Shared: ' + listScopes(r.granted) + '.';
@@ -661,7 +658,7 @@
     const box = el('span', 'note-icon');
     box.setAttribute('aria-hidden', 'true');
     const sources = [];
-    if (r.official || r.event) sources.push(r.icon || r.app_icon || OFFICIAL.icon);
+    if (r.official) sources.push(r.icon || r.app_icon || OFFICIAL.icon);
     else {
       if (isHttps(r.app_icon)) sources.push(r.app_icon);
       if (isHttps(r.origin)) sources.push(r.origin.replace(/\/$/, '') + '/favicon.ico');
@@ -702,14 +699,14 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       who.appendChild(link);
-    } else if (!r.notice && !r.event) {
+    } else if (!r.notice) {
       who.appendChild(el('span', 'note-sub', 'No website provided'));
     }
     head.append(brandIcon(r), who);
     return head;
   }
 
-  const keyOf = (r) => (r.event ? 'card' : r.notice ? 'notice:' + r.id : r.official ? 'official' : r.id);
+  const keyOf = (r) => (r.notice ? 'notice:' + r.id : r.official ? 'official' : r.id);
   const dismissKey = () => 'authosca:dismissed:' + user.id;
   const dismissed = new Set();
   function isDismissed(key) {
@@ -728,28 +725,6 @@
     paintNotes();
   }
 
-  const eventsKey = () => 'authosca:card-events:' + user.id;
-  const eventLog = new Map();
-  function cardEvents() {
-    if (!user) return [];
-    try {
-      const saved = JSON.parse(localStorage.getItem(eventsKey()) || '[]');
-      if (saved.length) return saved.slice(0, 1);
-    } catch (_) {}
-    return eventLog.get(user.id) || [];
-  }
-  function logCard(status) {
-    const event = { id: Date.now(), event: true, status, app_name: 'Authosca', icon: OFFICIAL.icon, kind: 'Card', created_at: new Date().toISOString() };
-    const list = [event];
-    eventLog.set(user.id, list);
-    try {
-      localStorage.setItem(eventsKey(), JSON.stringify(list));
-    } catch (_) {}
-    flash = event;
-    paintNotes();
-    armClose();
-  }
-
   function footer(start, end) {
     const foot = el('div', 'req-foot');
     foot.append(el('p', null, start), el('p', null, end));
@@ -761,24 +736,21 @@
   };
 
   function fillNotice(node, r) {
-    if (r.event) return node.replaceChildren(el('p', 'note-text notice-text', noteText(r)));
     const head = noteHead(r);
     node.replaceChildren(head, el('p', 'note-text notice-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user.created_at : r.created_at), r.kind || 'Announcement'));
   }
 
-  const autoCloses = (key) => key === 'card' || key === 'official' || String(key).startsWith('notice:');
+  const autoCloses = (key) => key === 'official' || String(key).startsWith('notice:');
 
   function closeFront() {
     if (!user || !autoCloses(frontId)) return;
-    if (frontId !== 'card') return dismiss(frontId);
-    flash = null;
-    paintStack();
+    dismiss(frontId);
   }
 
   function armClose() {
     clearTimeout(closeTimer);
     if (document.hidden || !autoCloses(frontId)) return;
-    closeTimer = setTimeout(closeFront, frontId === 'official' ? WELCOME_MS : CLOSE_MS);
+    closeTimer = setTimeout(closeFront, WELCOME_MS);
   }
 
   askLayer.addEventListener('click', (e) => {
@@ -790,12 +762,6 @@
     const from = details[r.id] || {};
     const side = r.official || r.notice ? r.kind || 'Announcement'
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
-    if (r.event) {
-      const at = new Date(r.created_at);
-      const when = isNaN(at) ? '' : ' on ' + at.toLocaleDateString('en-US', { dateStyle: 'medium' }) + ' at ' + at.toLocaleTimeString('en-US', { timeStyle: 'short' });
-      card.append(el('p', 'note-text', noteText(r, when)));
-      return card;
-    }
     card.append(noteHead(r), el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
     return card;
   }
@@ -832,7 +798,7 @@
   function paintStack() {
     const pending = user ? requests.filter((r) => statusOf(r) === 'pending') : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !isDismissed(keyOf(r))) : [];
-    const waiting = [...(flash ? [flash] : []), ...pending, ...news];
+    const waiting = [...pending, ...news];
     const ids = new Set(waiting.map(keyOf));
     reqNodes.forEach((node, id) => {
       if (ids.has(id)) return;
@@ -853,7 +819,7 @@
       const sig = stateOf(r);
       if (node.dataset.sig !== sig) {
         node.dataset.sig = sig;
-        if (r.official || r.notice || r.event) fillNotice(node, r);
+        if (r.official || r.notice) fillNotice(node, r);
         else fillRequest(node, r);
       }
       node.classList.toggle('front', i === 0);
@@ -874,11 +840,10 @@
   }
 
   function paintNotes() {
-    const events = cardEvents();
-    const sig = user ? 'u|' + requests.map(stateOf).join('|') + '|' + JSON.stringify(notices) + JSON.stringify(events) : '';
+    const sig = user ? 'u|' + requests.map(stateOf).join('|') + '|' + JSON.stringify(notices) : '';
     if (sig !== notesSig) {
       notesSig = sig;
-      const timeline = [...requests, ...events].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      const timeline = [...requests].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
       noteList.replaceChildren(...timeline.map(noteCard), ...notices.map(noteCard), noteCard(OFFICIAL));
     }
     paintStack();
@@ -942,7 +907,6 @@
     activitySeq++;
     requests = [];
     notices = [];
-    flash = null;
     details = {};
     feedAt = 0;
     activityReady = false;
@@ -1020,7 +984,6 @@
     const d = await call('set_status', { enabled: next });
     if (!user || user.id !== uid) return;
     if (d.error) setActive(!next);
-    else logCard(d.status);
     toggle.disabled = false;
   }
   toggle.addEventListener('click', flipCard);
