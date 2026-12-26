@@ -418,10 +418,10 @@ html.splash-on .app .hop { animation: none; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .back svg { width: 18px; height: 18px; }
 #infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
-.sheet .set-top h2, .article .set-top h2 { margin: 0; white-space: nowrap; grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: #fff; }
+.sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: #fff; }
 #editSheet, #providersSheet, #authcardSheet { outline: none; }
 #profileSheet .sheet-body, #editSheet .sheet-body { padding-top: 8px; }
-#profileSheet .set-top, .article .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
+#profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #profileSheet .sheet-body { padding: 16px 0 max(20px, env(safe-area-inset-bottom)); }
 .set-top { position: relative; z-index: 2; flex: none; }
 .set-main { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 440px; margin-inline: auto; overflow: hidden; }
