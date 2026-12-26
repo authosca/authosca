@@ -474,3 +474,7 @@ html.splash-on .app .hop { animation: none; }
 #profileSheet, #editSheet { transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
 #profileSheet.open, #editSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
 @media (prefers-reduced-motion: reduce) { .home, .home.away, #profileSheet, #profileSheet.open, #editSheet, #editSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
+.logo { width: var(--card); height: var(--card); object-fit: contain; }
+.app .logo { transition: opacity 0.35s ease 0.35s; }
+.app .qr-on .logo { opacity: 0; transition-delay: 0s; }
+.gs .hop { animation: none; }
