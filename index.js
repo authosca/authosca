@@ -685,7 +685,7 @@
     const who = el('div', 'note-who');
     who.appendChild(el('h3', null, r.app_name));
     if (r.official) {
-      const tag = el('span', 'note-sub', 'Official Account');
+      const tag = el('span', 'note-sub', 'System');
       const badge = svgEl('svg', { viewBox: '0 0 24 24', width: 14, height: 14, role: 'img', 'aria-label': 'Verified' });
       badge.append(
         svgEl('path', { d: BADGE, fill: 'currentColor' }),
