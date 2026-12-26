@@ -454,6 +454,46 @@
     paintHeader();
   }
 
+  let devices = null;
+
+  function agentName(agent) {
+    const pick = (list) => (list.find(([re]) => re.test(agent || '')) || [])[1];
+    const app = pick([[/Edg(A|iOS)?\//, 'Edge'], [/OPR\//, 'Opera'], [/SamsungBrowser\//, 'Samsung Internet'], [/(Firefox|FxiOS)\//, 'Firefox'], [/(Chrome|CriOS)\//, 'Chrome'], [/Safari\//, 'Safari']]);
+    const os = pick([[/iPad/, 'iPad'], [/iPhone/, 'iPhone'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/CrOS/, 'ChromeOS'], [/Mac OS X/, 'macOS'], [/Linux/, 'Linux']]);
+    return [app, os].filter(Boolean).join(' on ') || 'Unknown device';
+  }
+
+  function deviceGroup(title, d) {
+    const grp = el('div', 'grp');
+    grp.setAttribute('role', 'group');
+    grp.setAttribute('aria-label', title);
+    [
+      ['Device', agentName(d.agent)],
+      ['IP address', d.ip || 'Unknown'],
+      ['Location', d.location || 'Unknown'],
+      ['Signed in', stamp(d.signed_in_at)],
+    ].forEach(([label, text]) => {
+      const row = el('div', 'row opt');
+      row.append(el('span', null, label), el('span', 'row-val', text));
+      grp.appendChild(row);
+    });
+    return [el('h3', 'dev-title', title), grp];
+  }
+
+  function paintDevices(failed) {
+    $('devList').replaceChildren(...(devices ? [...deviceGroup('Origin', devices.first), ...deviceGroup('Current', devices.current)] : []));
+    note($('devMsg'), devices ? '' : failed ? "Couldn't load your devices. Go back and try again." : 'Loading\u2026');
+  }
+
+  async function loadDevices() {
+    if (!sb || !user) return;
+    const uid = user.id;
+    const { data, error } = await sb.functions.invoke('authosca-feed', { body: { view: 'devices' } });
+    if (!user || user.id !== uid) return;
+    if (!error && data && data.first && data.current) devices = data;
+    paintDevices(!devices);
+  }
+
   function exportProfile() {
     if (!profile) return;
     const data = {};
@@ -524,7 +564,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -576,6 +616,7 @@
     showSheet(name);
     pushSheet({ sheet: name });
     if (name === 'profile' || name === 'notif') loadActivity();
+    if (name === 'devices') loadDevices();
     if (!profile) {
       loadFailed = false;
       paintList();
@@ -591,6 +632,7 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
+  $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => openSheet('providers'));
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
@@ -1092,6 +1134,8 @@
     const meta = user.user_metadata || {};
     oauthAvatar = meta.avatar_url || meta.picture || null;
     profile = null;
+    devices = null;
+    paintDevices(false);
     lastAvatar = null;
 
     $('greet').textContent = greeting();
@@ -1135,6 +1179,7 @@
           setTimeout(() => { if (user && user.id === uid) { revealed = true; syncQr(); } }, 1000);
         });
         startPolling();
+        loadDevices().catch(() => {});
       }
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
