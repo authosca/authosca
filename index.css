@@ -484,3 +484,13 @@ html.splash-on .app .hop { animation: none; }
 div.row { cursor: default; }
 #devicesSheet .row > span:first-child { flex: none; }
 #devicesSheet .row-val { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
+.dev-item + .dev-item { border-top: 1px solid var(--line); }
+.dev-item summary { justify-content: flex-start; list-style: none; }
+.dev-item summary::-webkit-details-marker { display: none; }
+.dev-item summary svg { flex: none; color: var(--muted); }
+.dev-name { flex: 1; min-width: 0; padding-block: 8px; }
+.dev-seen { flex: none; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dev-item[open] summary::after { rotate: 90deg; }
+.dev-item > .row { border-top: 0; }
+.dev-item .row.opt { font-size: 0.875rem; }
+@media (max-width: 359px) { .dev-item summary { gap: 8px; padding-inline: 12px; font-size: 0.8125rem; } .dev-item .dev-seen { font-size: 0.75rem; } }

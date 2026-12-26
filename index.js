@@ -463,6 +463,71 @@
     return [app, os].filter(Boolean).join(' on ') || 'Unknown device';
   }
 
+  const near = (location) => (location ? 'Near ' + location : 'Unknown');
+  const openDevices = new Set();
+  let deviceId = null;
+
+  function thisDevice() {
+    const a = navigator.userAgent;
+    const kind = /SmartTV|SMART-TV|Tizen|Web0S|AppleTV|GoogleTV|Android TV|HbbTV|BRAVIA|CrKey|\bAFT/i.test(a) ? 'tv'
+      : /iPad|Tablet/.test(a) || (/Android/.test(a) && !/Mobile/.test(a)) || (/Macintosh/.test(a) && navigator.maxTouchPoints > 1) ? 'tablet'
+      : /iPhone|iPod|Mobile/.test(a) ? 'phone'
+      : /Windows|Macintosh|Linux|CrOS/.test(a) ? 'desktop'
+      : 'other';
+    if (!deviceId) {
+      try { deviceId = localStorage.getItem('authosca:device'); } catch (_) {}
+      if (!deviceId) {
+        deviceId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join('');
+        try { localStorage.setItem('authosca:device', deviceId); } catch (_) {}
+      }
+    }
+    return { id: deviceId, kind };
+  }
+
+  function lastSeen(time) {
+    const date = new Date(time);
+    if (isNaN(date)) return 'Unknown';
+    const now = new Date();
+    const clockTime = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    if (date.toDateString() === now.toDateString()) return clockTime;
+    const day = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+    return day + ', ' + clockTime;
+  }
+
+  const ICONS = {
+    phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+    tablet: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+    desktop: 'M4 4h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 20h8M12 16v4',
+    tv: 'M4 8h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM8 3l4 5 4-5',
+    other: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01',
+  };
+
+  function historyItem(d) {
+    const item = el('details', 'dev-item');
+    item.open = openDevices.has(d.device_id);
+    item.addEventListener('toggle', () => openDevices[item.open ? 'add' : 'delete'](d.device_id));
+    const kind = ICONS[d.kind] ? d.kind : 'other';
+    const icon = svgEl('svg', { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', role: 'img', 'aria-label': kind });
+    icon.appendChild(svgEl('path', { d: ICONS[kind] }));
+    const head = el('summary', 'row');
+    head.append(icon, el('span', 'dev-name', agentName(d.agent)), el('span', 'dev-seen', lastSeen(d.last_seen)));
+    item.appendChild(head);
+    [['IP address', d.ip || 'Unknown'], ['Location', near(d.location)]].forEach(([label, text]) => {
+      const row = el('div', 'row opt');
+      row.append(el('span', null, label), el('span', 'row-val', text));
+      item.appendChild(row);
+    });
+    return item;
+  }
+
+  function historyGroup(list) {
+    const grp = el('div', 'grp');
+    grp.setAttribute('role', 'group');
+    grp.setAttribute('aria-label', 'History');
+    grp.append(...(list.length ? list.map(historyItem) : [el('div', 'row opt', 'No other devices yet')]));
+    return [el('h3', 'dev-title', 'History'), grp];
+  }
+
   function deviceGroup(title, d) {
     const grp = el('div', 'grp');
     grp.setAttribute('role', 'group');
@@ -470,7 +535,7 @@
     [
       ['Device', agentName(d.agent)],
       ['IP address', d.ip || 'Unknown'],
-      ['Location', d.location || 'Unknown'],
+      ['Location', near(d.location)],
       ['Signed in', stamp(d.signed_in_at)],
     ].forEach(([label, text]) => {
       const row = el('div', 'row opt');
@@ -481,14 +546,14 @@
   }
 
   function paintDevices(failed) {
-    $('devList').replaceChildren(...(devices ? [...deviceGroup('Origin', devices.first), ...deviceGroup('Current', devices.current)] : []));
+    $('devList').replaceChildren(...(devices ? [...deviceGroup('Original', devices.first), ...deviceGroup('Current', devices.current), ...historyGroup(devices.history || [])] : []));
     note($('devMsg'), devices ? '' : failed ? "Couldn't load your devices. Go back and try again." : 'Loading\u2026');
   }
 
   async function loadDevices() {
     if (!sb || !user) return;
     const uid = user.id;
-    const { data, error } = await sb.functions.invoke('authosca-feed', { body: { view: 'devices' } });
+    const { data, error } = await sb.functions.invoke('authosca-feed', { body: { view: 'devices', device: thisDevice() } });
     if (!user || user.id !== uid) return;
     if (!error && data && data.first && data.current) devices = data;
     paintDevices(!devices);
@@ -1096,7 +1161,10 @@
 
   document.addEventListener('visibilitychange', () => {
     armClose();
-    if (!document.hidden && user) loadActivity();
+    if (!document.hidden && user) {
+      loadActivity();
+      loadDevices().catch(() => {});
+    }
   });
 
   function paintAvatar(av, name, url) {
@@ -1135,6 +1203,7 @@
     oauthAvatar = meta.avatar_url || meta.picture || null;
     profile = null;
     devices = null;
+    openDevices.clear();
     paintDevices(false);
     lastAvatar = null;
 
