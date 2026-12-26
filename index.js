@@ -707,22 +707,57 @@
   }
 
   const keyOf = (r) => (r.notice ? 'notice:' + r.id : r.official ? 'official' : r.id);
-  const dismissKey = () => 'authosca:dismissed:' + user.id;
-  const dismissed = new Set();
-  function isDismissed(key) {
+  const MAX_NOTES = 100;
+  const memory = { dismissed: new Set(), deleted: new Set() };
+  const storeKey = (kind) => 'authosca:' + kind + ':' + user.id;
+  function stored(kind) {
     try {
-      return dismissed.has(user.id + key) || JSON.parse(localStorage.getItem(dismissKey()) || '[]').includes(key);
+      return JSON.parse(localStorage.getItem(storeKey(kind)) || '[]');
     } catch (_) {
-      return dismissed.has(user.id + key);
+      return [];
     }
   }
-  function dismiss(key) {
-    dismissed.add(user.id + key);
+  const has = (kind, key) => memory[kind].has(user.id + key) || stored(kind).includes(key);
+  function remember(kind, keys) {
+    keys.forEach((key) => memory[kind].add(user.id + key));
     try {
-      const saved = JSON.parse(localStorage.getItem(dismissKey()) || '[]');
-      localStorage.setItem(dismissKey(), JSON.stringify([...saved, key].slice(-100)));
+      localStorage.setItem(storeKey(kind), JSON.stringify([...new Set([...stored(kind), ...keys])].slice(-500)));
     } catch (_) {}
+  }
+  function dismiss(key) {
+    remember('dismissed', [key]);
     paintNotes();
+  }
+  const noteTime = (r) => Date.parse(r.official && !r.notice ? user && user.created_at : r.created_at) || 0;
+
+  function removeNote(key) {
+    if (!user) return;
+    const at = [...noteList.querySelectorAll('.note-x')].findIndex((b) => b.dataset.key === key);
+    remember('deleted', [key]);
+    paintNotes();
+    const left = noteList.querySelectorAll('.note-x');
+    (left[Math.min(at, left.length - 1)] || sheets.notif).focus({ preventScroll: true });
+  }
+
+  function removeButton(r) {
+    const b = el('button', 'note-x');
+    b.type = 'button';
+    b.dataset.key = keyOf(r);
+    b.setAttribute('aria-label', 'Delete notification from ' + r.app_name);
+    const x = svgEl('svg', { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'aria-hidden': 'true' });
+    x.appendChild(svgEl('path', { d: 'M6 6l12 12M18 6 6 18' }));
+    b.appendChild(x);
+    b.addEventListener('click', () => removeNote(b.dataset.key));
+    return b;
+  }
+
+  function visibleNotes() {
+    const timeline = [...requests].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    const all = [...timeline, ...notices, OFFICIAL].filter((r) => !user || !has('deleted', keyOf(r)));
+    if (!user || all.length <= MAX_NOTES) return all;
+    const extra = new Set([...all].sort((a, b) => noteTime(b) - noteTime(a)).slice(MAX_NOTES).map(keyOf));
+    remember('deleted', [...extra]);
+    return all.filter((r) => !extra.has(keyOf(r)));
   }
 
   function footer(start, end) {
@@ -762,7 +797,9 @@
     const from = details[r.id] || {};
     const side = r.official || r.notice ? r.kind || 'Announcement'
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
-    card.append(noteHead(r), el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
+    const head = noteHead(r);
+    head.appendChild(removeButton(r));
+    card.append(head, el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
     return card;
   }
 
@@ -797,7 +834,7 @@
 
   function paintStack() {
     const pending = user ? requests.filter((r) => statusOf(r) === 'pending') : [];
-    const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !isDismissed(keyOf(r))) : [];
+    const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
     const waiting = [...pending, ...news];
     const ids = new Set(waiting.map(keyOf));
     reqNodes.forEach((node, id) => {
@@ -840,11 +877,11 @@
   }
 
   function paintNotes() {
-    const sig = user ? 'u|' + requests.map(stateOf).join('|') + '|' + JSON.stringify(notices) : '';
+    const shown = visibleNotes();
+    const sig = user ? 'u|' + shown.map((r) => (r.official || r.notice ? keyOf(r) : stateOf(r))).join('|') + '|' + JSON.stringify(notices) : '';
     if (sig !== notesSig) {
       notesSig = sig;
-      const timeline = [...requests].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-      noteList.replaceChildren(...timeline.map(noteCard), ...notices.map(noteCard), noteCard(OFFICIAL));
+      noteList.replaceChildren(...shown.map(noteCard));
     }
     paintStack();
     const waiting = requests.some((r) => statusOf(r) === 'pending');

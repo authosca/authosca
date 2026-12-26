@@ -422,7 +422,7 @@ html.splash-on .app .hop { animation: none; }
 #editSheet, #providersSheet, #authcardSheet { outline: none; }
 #profileSheet .sheet-body, #editSheet .sheet-body { padding-top: 8px; }
 #profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
-#profileSheet .sheet-body { padding: 44px 0 max(20px, env(safe-area-inset-bottom)); }
+#profileSheet .sheet-body { padding: 16px 0 max(20px, env(safe-area-inset-bottom)); }
 .set-top { position: relative; z-index: 2; flex: none; }
 .set-main { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 440px; margin-inline: auto; overflow: hidden; }
 .set-main .sheet-body { flex: 1; }
@@ -434,7 +434,6 @@ html.splash-on .app .hop { animation: none; }
 .about nav svg { width: 16px; height: 16px; }
 .about a:focus-visible { outline-offset: -3px; }
 .about p { display: flex; justify-content: space-between; margin: 0; padding: 12px 20px; font-size: 0.75rem; color: var(--muted); }
-.about p a { font-size: inherit; display: inline; min-height: 0; margin: -12px -8px; padding: 12px 8px; border: 0; color: var(--text); font-weight: 700; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .about, .about.open, .about-shade, .about-shade.open { transition-duration: 0.01s; } }
 .set-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-block: 1px solid var(--line); background: var(--surface); color: var(--white-2); font: inherit; font-size: 0.875rem; font-weight: 500; text-align: left; cursor: pointer; }
 .set-row span { flex: 1; }
@@ -476,3 +475,6 @@ html.splash-on .app .hop { animation: none; }
 .app .qr-on .logo { opacity: 0; transition-delay: 0s; }
 .gs .hop { animation: none; }
 .gs .stage { margin-bottom: calc(var(--card) * -0.2 - 8px); }
+.set-blank { height: 160px; margin-bottom: 16px; border-block: 1px solid var(--line); background: var(--surface); }
+.note-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .note-x:hover { color: #fff; } }
