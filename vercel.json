@@ -1,3 +1,8 @@
 {
-  "cleanUrls": true
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/T&C", "destination": "/resource/articles/T&C" },
+    { "source": "/C&L", "destination": "/resource/articles/C&L" },
+    { "source": "/R&P", "destination": "/resource/articles/R&P" }
+  ]
 }

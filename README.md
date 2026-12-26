@@ -1,1 +1,1 @@
-# authosca
+<h1 style="text-align: center">Authosca</h1>
