@@ -311,7 +311,7 @@
     const NEEDED = 14;
     const KINDS = {
       face: { title: 'Faceprint', row: 'facePrintBtn', facing: 'user', intro: 'A 3D mesh of your face.' },
-      finger: { title: 'Fingerprint', row: 'fingerPrintBtn', facing: 'user', intro: 'A 3D surface of your fingertip.' },
+      finger: { title: 'Fingerprint', row: 'fingerPrintBtn', facing: 'environment', intro: 'A 3D surface of your fingertip.' },
     };
 
     const video = $('scanVideo');
@@ -489,6 +489,10 @@
         if (kind === 'face') {
           say('Loading scanner');
           await loadLandmarker();
+        } else {
+          const track = media.getVideoTracks()[0];
+          const can = track.getCapabilities ? track.getCapabilities() : {};
+          if (can.focusMode && can.focusMode.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         }
       } catch (_) {
         if (at !== session) return;
@@ -621,13 +625,13 @@
     }
 
     function checkFinger(stats) {
-      if (stats.light < 45) return { tip: 'Move to light area' };
+      if (stats.light < 60) return { tip: 'Move to light area' };
       if (stats.light > 232 || stats.glare > 0.1) return { tip: 'Avoid glare' };
-      if (stats.skin < 0.45) return { tip: 'Fill the oval with your fingertip' };
-      if (stats.moved > 16) return { tip: 'Hold still' };
+      if (stats.skin < 0.6) return { tip: 'Fill the oval with your fingertip' };
+      if (stats.moved > 10) return { tip: 'Hold still' };
       const found = ridges();
-      if (found.energy < 1.3) return { tip: 'Blurry, move back slightly' };
-      if (found.coherence < 0.2) return { tip: 'Show your ridges to the camera' };
+      if (found.energy < 2.2) return { tip: 'Blurry, move back slightly' };
+      if (found.coherence < 0.3) return { tip: 'Show your ridges to the camera' };
       return { sample: found };
     }
 
@@ -679,7 +683,7 @@
         fail('The scan stopped. Try again.');
         return;
       }
-      const needed = kind === 'face' ? NEEDED : 6;
+      const needed = kind === 'face' ? NEEDED : 10;
       if (check && check.sample) {
         samples.push(check.sample);
         say('Hold still ' + Math.round((samples.length / needed) * 100) + '%');
