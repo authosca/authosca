@@ -303,6 +303,552 @@
     return data || {};
   }
 
+  const prints = (() => {
+    const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+    const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+    const SIZE = 480;
+    const GRID = 128;
+    const NEEDED = 14;
+    const KINDS = {
+      face: { title: 'Faceprint', row: 'facePrintBtn', facing: 'user', intro: 'A 3D mesh of your face.' },
+      finger: { title: 'Fingerprint', row: 'fingerPrintBtn', facing: 'environment', intro: 'A 3D surface of your fingertip.' },
+    };
+
+    const video = $('scanVideo');
+    const mesh = $('scanMesh');
+    const view = $('scanView');
+    const tip = $('scanTip');
+    const msg = $('scanMsg');
+    const main = $('scanMain');
+    const remove = $('scanDelete');
+
+    const work = document.createElement('canvas');
+    work.width = work.height = SIZE;
+    const workCtx = work.getContext('2d', { willReadFrequently: true });
+    const small = document.createElement('canvas');
+    small.width = small.height = 96;
+    const smallCtx = small.getContext('2d', { willReadFrequently: true });
+    const crop = document.createElement('canvas');
+    crop.width = crop.height = GRID * 2;
+    const cropCtx = crop.getContext('2d', { willReadFrequently: true });
+
+    let api = null;
+    let saved = null;
+    let owner = 0;
+    let kind = 'face';
+    let session = 0;
+    let stream = null;
+    let loop = null;
+    let spin = null;
+    let landmarker = null;
+    let library = null;
+    let edges = [];
+    let samples = [];
+    let previous = null;
+    let result = null;
+    let action = null;
+    let busy = false;
+    let yaw = 0;
+    let drag = null;
+
+    const say = (text) => { if (tip.textContent !== text) tip.textContent = text; };
+    const fail = (text) => { msg.textContent = text || ''; msg.hidden = !text; };
+
+    function paintRows() {
+      Object.keys(KINDS).forEach((k) => {
+        const btn = $(KINDS[k].row);
+        const val = btn.querySelector('.row-val');
+        const has = !!(saved && saved[k]);
+        btn.disabled = !saved;
+        val.textContent = saved ? (has ? 'Saved' : 'Add') : saved === false ? 'Unavailable' : '';
+        val.classList.toggle('empty', !has);
+      });
+    }
+
+    async function refresh() {
+      if (!api) return;
+      const at = owner;
+      const d = await api('list').catch(() => ({ error: 'offline' }));
+      if (at !== owner) return;
+      if (d.prints) saved = d.prints;
+      else if (!saved) saved = false;
+      paintRows();
+    }
+
+    function stopCamera() {
+      clearTimeout(loop);
+      loop = null;
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      video.srcObject = null;
+      previous = null;
+      samples = [];
+    }
+
+    function stop() {
+      session++;
+      stopCamera();
+      cancelAnimationFrame(spin);
+      result = null;
+    }
+
+    function reset() {
+      owner++;
+      stop();
+      saved = null;
+      busy = false;
+      paintRows();
+    }
+
+    function setMode(mode, label, run) {
+      view.dataset.mode = mode;
+      view.dataset.kind = kind;
+      main.textContent = label;
+      main.hidden = !label;
+      main.disabled = false;
+      action = run;
+      remove.hidden = !(mode === 'idle' || mode === 'saved') || !(saved && saved[kind]);
+      remove.disabled = false;
+      remove.textContent = 'Delete';
+    }
+
+    async function show(next) {
+      stop();
+      kind = next;
+      const at = session;
+      const info = KINDS[kind];
+      $('scanSheet').setAttribute('aria-label', info.title);
+      $('scanTitle').textContent = info.title;
+      $('scanHint').textContent = info.intro + ' Saved encrypted to your account and not shared with apps.';
+      fail('');
+      say('');
+      if (!saved || !saved[kind]) {
+        setMode('idle', 'Start scan', start);
+        return;
+      }
+      setMode('saved', 'Scan again', start);
+      const d = await api('get', { kind }).catch(() => ({ error: 'offline' }));
+      if (at !== session) return;
+      if (d.print) {
+        if (kind === 'face') await loadLibrary().catch(() => {});
+        if (at === session) preview(d.print);
+      } else fail("Couldn't load your saved scan.");
+    }
+
+    function loadLibrary() {
+      if (!library) {
+        library = import(CDN + '/vision_bundle.mjs').then((lib) => {
+          edges = lib.FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+          return lib;
+        }).catch((err) => {
+          library = null;
+          throw err;
+        });
+      }
+      return library;
+    }
+
+    async function loadLandmarker() {
+      if (landmarker) return landmarker;
+      const lib = await loadLibrary();
+      const files = await lib.FilesetResolver.forVisionTasks(CDN + '/wasm');
+      landmarker = await lib.FaceLandmarker.createFromOptions(files, {
+        baseOptions: { modelAssetPath: MODEL },
+        runningMode: 'IMAGE',
+        numFaces: 2,
+      });
+      return landmarker;
+    }
+
+    async function start() {
+      stop();
+      const at = session;
+      fail('');
+      setMode('live', '', null);
+      say('Starting camera');
+      let media;
+      try {
+        media = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: { ideal: KINDS[kind].facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+      } catch (err) {
+        if (at !== session) return;
+        setMode('idle', 'Try again', start);
+        say('');
+        fail(err && err.name === 'NotAllowedError' ? 'Allow camera access to scan.' : 'No camera available.');
+        return;
+      }
+      if (at !== session) {
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = media;
+      video.srcObject = media;
+      try {
+        await video.play();
+        if (kind === 'face') {
+          say('Loading scanner');
+          await loadLandmarker();
+        } else {
+          const track = media.getVideoTracks()[0];
+          const can = track.getCapabilities ? track.getCapabilities() : {};
+          if (can.torch) await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
+        }
+      } catch (_) {
+        if (at !== session) return;
+        stopCamera();
+        setMode('idle', 'Try again', start);
+        say('');
+        fail("Scanner didn't load. Check your connection.");
+        return;
+      }
+      if (at === session) tick(at);
+    }
+
+    function grab() {
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      if (!w || !h) return false;
+      const s = Math.min(w, h);
+      workCtx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
+      smallCtx.drawImage(work, 0, 0, 96, 96);
+      return true;
+    }
+
+    function measure() {
+      const px = smallCtx.getImageData(0, 0, 96, 96).data;
+      const gray = new Float32Array(96 * 96);
+      const rx = kind === 'face' ? 0.34 : 0.26;
+      const ry = kind === 'face' ? 0.43 : 0.37;
+      let light = 0;
+      let skin = 0;
+      let glare = 0;
+      let count = 0;
+      let motion = 0;
+      for (let i = 0; i < gray.length; i++) {
+        const r = px[i * 4];
+        const g = px[i * 4 + 1];
+        const b = px[i * 4 + 2];
+        const y = 0.299 * r + 0.587 * g + 0.114 * b;
+        gray[i] = y;
+        const dx = ((i % 96) / 96 - 0.5) / rx;
+        const dy = (Math.floor(i / 96) / 96 - 0.5) / ry;
+        if (dx * dx + dy * dy > 1) continue;
+        const cb = 128 - 0.169 * r - 0.331 * g + 0.5 * b;
+        const cr = 128 + 0.5 * r - 0.419 * g - 0.081 * b;
+        count++;
+        light += y;
+        if (y > 248) glare++;
+        if (cr > 133 && cr < 185 && cb > 75 && cb < 135) skin++;
+        if (previous) motion += Math.abs(y - previous[i]);
+      }
+      const moved = previous ? motion / count : 99;
+      previous = gray;
+      return { light: light / count, skin: skin / count, glare: glare / count, moved };
+    }
+
+    function checkFace(stats) {
+      const faces = landmarker.detect(work).faceLandmarks;
+      if (!faces.length) return { tip: stats.light < 60 ? 'Move to light area' : 'Show your face' };
+      if (faces.length > 1) return { tip: 'One face only' };
+      const p = faces[0];
+      if (stats.light < 70) return { tip: 'Move to light area' };
+      if (stats.light > 215 || stats.glare > 0.12) return { tip: 'Too bright' };
+      const width = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y);
+      if (width < 0.42) return { tip: 'Move closer' };
+      if (width > 0.74) return { tip: 'Move back' };
+      if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.1 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.12) return { tip: 'Center your face' };
+      const turn = (p[1].x - p[234].x) / (p[454].x - p[234].x);
+      const nod = (p[1].y - p[10].y) / (p[152].y - p[10].y);
+      if (Math.abs(turn - 0.5) > 0.1 || nod < 0.44 || nod > 0.7) return { tip: 'Look straight ahead' };
+      const roll = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x);
+      if (Math.abs(roll) > 0.17) return { tip: 'Keep your head level' };
+      if (stats.moved > 9) return { tip: 'Hold still' };
+      return { sample: p.slice(0, 478).map((q) => [q.x, q.y, q.z]) };
+    }
+
+    function blur(src, n, r) {
+      const sum = new Float64Array((n + 1) * (n + 1));
+      for (let y = 0; y < n; y++) {
+        let row = 0;
+        for (let x = 0; x < n; x++) {
+          row += src[y * n + x];
+          sum[(y + 1) * (n + 1) + x + 1] = sum[y * (n + 1) + x + 1] + row;
+        }
+      }
+      const out = new Float32Array(n * n);
+      for (let y = 0; y < n; y++) {
+        const a = Math.max(0, y - r);
+        const b = Math.min(n, y + r + 1);
+        for (let x = 0; x < n; x++) {
+          const c = Math.max(0, x - r);
+          const d = Math.min(n, x + r + 1);
+          out[y * n + x] = (sum[b * (n + 1) + d] - sum[a * (n + 1) + d] - sum[b * (n + 1) + c] + sum[a * (n + 1) + c]) / ((b - a) * (d - c));
+        }
+      }
+      return out;
+    }
+
+    function ridges() {
+      const n = GRID * 2;
+      cropCtx.drawImage(work, SIZE * 0.25, SIZE * 0.25, SIZE * 0.5, SIZE * 0.5, 0, 0, n, n);
+      const px = cropCtx.getImageData(0, 0, n, n).data;
+      const gray = new Float32Array(n * n);
+      for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+      const fine = blur(gray, n, 1);
+      const wide = blur(gray, n, 6);
+      const band = fine.map((v, i) => v - wide[i]);
+      let energy = 0;
+      for (let i = 0; i < band.length; i++) energy += band[i] * band[i];
+      energy = Math.sqrt(energy / band.length);
+      let coherence = 0;
+      let blocks = 0;
+      for (let by = 0; by < n; by += 32) {
+        for (let bx = 0; bx < n; bx += 32) {
+          let xx = 0;
+          let yy = 0;
+          let xy = 0;
+          for (let y = Math.max(1, by); y < Math.min(n - 1, by + 32); y++) {
+            for (let x = Math.max(1, bx); x < Math.min(n - 1, bx + 32); x++) {
+              const gx = band[y * n + x + 1] - band[y * n + x - 1];
+              const gy = band[(y + 1) * n + x] - band[(y - 1) * n + x];
+              xx += gx * gx;
+              yy += gy * gy;
+              xy += gx * gy;
+            }
+          }
+          coherence += Math.hypot(xx - yy, 2 * xy) / (xx + yy || 1);
+          blocks++;
+        }
+      }
+      return { band, energy, coherence: coherence / blocks };
+    }
+
+    function checkFinger(stats) {
+      if (stats.light < 60) return { tip: 'Move to light area' };
+      if (stats.light > 225 || stats.glare > 0.1) return { tip: 'Avoid glare' };
+      if (stats.skin < 0.7) return { tip: 'Fill the oval with your fingertip' };
+      if (stats.moved > 8) return { tip: 'Hold still' };
+      const found = ridges();
+      if (found.energy < 2.2) return { tip: 'Blurry, move back slightly' };
+      if (found.coherence < 0.3) return { tip: 'Show your ridges to the camera' };
+      return { sample: found };
+    }
+
+    function buildFace(list) {
+      const n = 478;
+      const avg = Array.from({ length: n }, (_, i) => [0, 1, 2].map((a) => list.reduce((s, f) => s + f[i][a], 0) / list.length));
+      const mid = [0, 1, 2].map((a) => avg.reduce((s, p) => s + p[a], 0) / n);
+      const width = Math.hypot(avg[454][0] - avg[234][0], avg[454][1] - avg[234][1], avg[454][2] - avg[234][2]) || 1;
+      const roll = Math.atan2(avg[263][1] - avg[33][1], avg[263][0] - avg[33][0]);
+      const c = Math.cos(-roll);
+      const s = Math.sin(-roll);
+      const points = [];
+      avg.forEach((p) => {
+        const x = p[0] - mid[0];
+        const y = p[1] - mid[1];
+        [x * c - y * s, x * s + y * c, p[2] - mid[2]].forEach((v) => points.push(Math.round((v / width) * 1000)));
+      });
+      return { v: 1, points };
+    }
+
+    function buildFinger(found) {
+      const n = GRID * 2;
+      const power = blur(found.band.map((v) => v * v), n, 12);
+      const bytes = new Uint8Array(GRID * GRID);
+      for (let y = 0; y < GRID; y++) {
+        for (let x = 0; x < GRID; x++) {
+          let v = 0;
+          [0, 1, n, n + 1].forEach((o) => {
+            const i = y * 2 * n + x * 2 + o;
+            v += found.band[i] / (Math.sqrt(power[i]) + 1);
+          });
+          bytes[y * GRID + x] = Math.max(0, Math.min(255, Math.round(128 + (v / 4) * 60)));
+        }
+      }
+      let text = '';
+      bytes.forEach((b) => { text += String.fromCharCode(b); });
+      return { v: 1, size: GRID, heights: btoa(text) };
+    }
+
+    function tick(at) {
+      if (at !== session) return;
+      let check = null;
+      try {
+        if (grab()) check = kind === 'face' ? checkFace(measure()) : checkFinger(measure());
+      } catch (_) {
+        stopCamera();
+        setMode('idle', 'Try again', start);
+        say('');
+        fail('The scan stopped. Try again.');
+        return;
+      }
+      if (check && check.sample) {
+        samples.push(check.sample);
+        say('Hold still ' + Math.round((samples.length / NEEDED) * 100) + '%');
+        if (samples.length >= NEEDED) {
+          const data = kind === 'face' ? buildFace(samples) : buildFinger(samples.reduce((a, b) => (b.coherence * b.energy > a.coherence * a.energy ? b : a)));
+          stopCamera();
+          say('');
+          preview(data);
+          setMode('review', 'Save', save);
+          result = data;
+          remove.hidden = false;
+          remove.textContent = 'Retake';
+          return;
+        }
+      } else if (check) {
+        samples = [];
+        say(check.tip);
+      }
+      loop = setTimeout(() => tick(at), 110);
+    }
+
+    function preview(data) {
+      cancelAnimationFrame(spin);
+      const ctx = mesh.getContext('2d');
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let heights = null;
+      if (data.heights) heights = Uint8Array.from(atob(data.heights), (c) => c.charCodeAt(0));
+      yaw = 0;
+      const draw = (time) => {
+        const turn = yaw + (still ? 0.3 : Math.sin(time / 1400) * 0.5);
+        const c = Math.cos(turn);
+        const s = Math.sin(turn);
+        const mid = mesh.width / 2;
+        ctx.clearRect(0, 0, mesh.width, mesh.height);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(235, 235, 235, 0.45)';
+        ctx.beginPath();
+        if (data.points) {
+          const scale = mesh.width / 1500;
+          const p = [];
+          for (let i = 0; i < data.points.length; i += 3) {
+            p.push([mid + (data.points[i] * c - data.points[i + 2] * s) * scale, mid + data.points[i + 1] * scale]);
+          }
+          if (edges.length) {
+            edges.forEach((e) => {
+              ctx.moveTo(p[e.start][0], p[e.start][1]);
+              ctx.lineTo(p[e.end][0], p[e.end][1]);
+            });
+          } else p.forEach((q) => ctx.rect(q[0], q[1], 1.5, 1.5));
+        } else {
+          const tilt = 0.75;
+          for (let row = 0; row < GRID; row += 2) {
+            let pen = false;
+            for (let col = 0; col < GRID; col++) {
+              const u = col / (GRID - 1) - 0.5;
+              const v = row / (GRID - 1) - 0.5;
+              const d = 1 - (u * u) / 0.25 - (v * v) / 0.25;
+              if (d <= 0) { pen = false; continue; }
+              const x = u * 0.75;
+              const z = Math.sqrt(d) * 0.22 + ((heights[row * GRID + col] - 128) / 128) * 0.03;
+              const rx = x * c + z * s;
+              const rz = z * c - x * s;
+              const sx = mid + rx * mesh.width * 0.95;
+              const sy = mid + (v * Math.cos(tilt) - rz * Math.sin(tilt)) * mesh.width * 0.95 + mesh.width * 0.05;
+              if (pen) ctx.lineTo(sx, sy);
+              else ctx.moveTo(sx, sy);
+              pen = true;
+            }
+          }
+        }
+        ctx.stroke();
+        spin = requestAnimationFrame(draw);
+      };
+      spin = requestAnimationFrame(draw);
+    }
+
+    async function save() {
+      if (busy || !result) return;
+      busy = true;
+      main.disabled = remove.disabled = true;
+      fail('');
+      const at = session;
+      const who = owner;
+      const d = await api('set', { kind, value: result }).catch(() => ({ error: 'offline' }));
+      if (who !== owner) return;
+      busy = false;
+      if (d.prints) {
+        saved = d.prints;
+        paintRows();
+      }
+      if (at !== session) return;
+      if (!d.prints) {
+        main.disabled = remove.disabled = false;
+        fail(d.error && d.error !== 'offline' ? d.error : "Couldn't save. Try again.");
+        return;
+      }
+      result = null;
+      setMode('saved', 'Scan again', start);
+      say('Saved');
+    }
+
+    async function erase() {
+      if (busy) return;
+      if (view.dataset.mode === 'review') {
+        start();
+        return;
+      }
+      if (!window.confirm('Delete your ' + KINDS[kind].title + '?')) return;
+      busy = true;
+      main.disabled = remove.disabled = true;
+      fail('');
+      const at = session;
+      const who = owner;
+      const d = await api('delete', { kind }).catch(() => ({ error: 'offline' }));
+      if (who !== owner) return;
+      busy = false;
+      if (d.prints) {
+        saved = d.prints;
+        paintRows();
+      }
+      if (at !== session) return;
+      if (d.prints) show(kind);
+      else {
+        main.disabled = remove.disabled = false;
+        fail("Couldn't delete. Try again.");
+      }
+    }
+
+    main.addEventListener('click', () => { if (action) action(); });
+    remove.addEventListener('click', erase);
+    mesh.addEventListener('pointerdown', (e) => {
+      drag = e.clientX;
+      mesh.setPointerCapture(e.pointerId);
+    });
+    mesh.addEventListener('pointermove', (e) => {
+      if (drag === null) return;
+      yaw = Math.max(-1.1, Math.min(1.1, yaw + (e.clientX - drag) / 120));
+      drag = e.clientX;
+    });
+    ['pointerup', 'pointercancel'].forEach((t) => mesh.addEventListener(t, () => { drag = null; }));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && stream) show(kind);
+    });
+
+    return {
+      init: (fn) => { api = fn; },
+      refresh,
+      reset,
+      show,
+      stop,
+    };
+  })();
+  let scanKind = 'face';
+  prints.init(async (action, extra) => {
+    if (!sb) return { error: 'offline' };
+    const { data, error } = await sb.functions.invoke('authosca-prints', { body: { action, ...extra } });
+    if (!error) return data || {};
+    let msg = 'offline';
+    try {
+      const j = await error.context.json();
+      if (j && j.error) msg = j.error;
+    } catch (_) {}
+    return { error: msg };
+  });
+
   function paintAccount() {
     $('emailVal').textContent = (user && user.email) || 'Not shared';
     ['phone', 'citizenship'].forEach((k) => {
@@ -323,6 +869,7 @@
 
   async function loadAccount() {
     if (!user) return;
+    prints.refresh();
     const uid = user.id;
     const d = await accountCall('get').catch(() => ({ error: 'offline' }));
     if (!user || user.id !== uid) return;
@@ -1047,7 +1594,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), scan: $('scanSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -1077,6 +1624,8 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
+    if (name === 'scan') prints.show(scanKind);
+    else if (last === 'scan') prints.stop();
     Object.keys(sheets).forEach((k) => {
       const open = k === name || (k === 'profile' && about);
       sheets[k].classList.toggle('open', open);
@@ -1115,6 +1664,10 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
+  [['facePrintBtn', 'face'], ['fingerPrintBtn', 'finger']].forEach(([id, kind]) => $(id).addEventListener('click', () => {
+    scanKind = kind;
+    openSheet('scan');
+  }));
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => openSheet('providers'));
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
@@ -1622,6 +2175,7 @@
     profile = null;
     account = null;
     devices = null;
+    prints.reset();
     openDevices.clear();
     paintDevices(false);
     lastAvatar = null;
@@ -1676,6 +2230,7 @@
       user = null;
       profile = null;
       account = null;
+      prints.reset();
       stopPolling();
       resetActivity();
       hideSplash();
