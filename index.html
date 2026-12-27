@@ -157,24 +157,57 @@
       </div>
     </section>
 
-    <section class="sheet" id="scanSheet" role="dialog" aria-modal="true" aria-label="Scan" tabindex="-1" inert>
+    <section class="sheet" id="identitySheet" role="dialog" aria-modal="true" aria-label="Identity" tabindex="-1" inert>
       <header class="set-top">
         <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
       </header>
       <div class="sheet-body">
         <div class="ask">
-          <h3 id="scanTitle"></h3>
-          <p class="ask-hint" id="scanHint"></p>
+          <h3>Identity</h3>
+          <p class="ask-hint">Verify both to complete your identity. Apps can’t access either one.</p>
+          <div class="grp"><button class="row" id="fingerBtn" type="button" disabled><span>Fingerprint</span><span class="row-val"></span></button><button class="row" id="faceBtn" type="button" disabled><span>Faceprint</span><span class="row-val"></span></button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" id="fingerSheet" role="dialog" aria-modal="true" aria-label="Fingerprint" tabindex="-1" inert>
+      <header class="set-top">
+        <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="ask">
+          <h3>Fingerprint</h3>
+          <p class="ask-hint">Uses your device’s screen lock. Your fingerprint never leaves this device, and your device may offer face or PIN instead.</p>
+          <ol class="grp steps" id="fingerSteps"></ol>
+          <p class="set-msg steps-tip" id="fingerTip" role="status"></p>
+          <p class="set-msg err" id="fingerMsg" role="alert" hidden></p>
+          <div class="ask-actions">
+            <button class="btn btn-primary" id="fingerMain" type="button"></button>
+            <button class="ask-clear" id="fingerDelete" type="button" aria-label="Delete" title="Delete" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet" id="faceSheet" role="dialog" aria-modal="true" aria-label="Faceprint" tabindex="-1" inert>
+      <header class="set-top">
+        <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="ask">
+          <h3>Faceprint</h3>
+          <p class="ask-hint">A 3D map of your face, encrypted and saved to your account. Take off glasses, hats and masks first.</p>
+          <ol class="grp steps" id="faceSteps"></ol>
           <div class="scan-view" id="scanView">
             <video id="scanVideo" autoplay muted playsinline></video>
             <canvas id="scanMesh" width="1080" height="1080" role="img" aria-label="3D preview of your face"></canvas>
             <span class="scan-guide" aria-hidden="true"></span>
             <p class="scan-tip" id="scanTip" role="status"></p>
           </div>
-          <p class="set-msg err" id="scanMsg" role="alert" hidden></p>
+          <p class="set-msg err" id="faceMsg" role="alert" hidden></p>
           <div class="ask-actions">
-            <button class="btn btn-primary" id="scanMain" type="button"></button>
-            <button class="ask-clear" id="scanDelete" type="button" aria-label="Delete" title="Delete" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+            <button class="btn btn-primary" id="faceMain" type="button"></button>
+            <button class="ask-clear" id="faceDelete" type="button" aria-label="Delete" title="Delete" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
           </div>
         </div>
       </div>

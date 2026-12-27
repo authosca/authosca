@@ -299,16 +299,21 @@
     const SIZE = 480;
     const NEEDED = 14;
     const BANGS_LIMIT = 60;
-    const TITLE = 'Identity';
-    const INTRO = 'A detailed 3D map of your face, encrypted and saved to your account. Apps can\u2019t access it. Take off glasses, hats and masks first.';
+    const FACE_MATCH = 35;
+    const NAMES = { finger: 'Fingerprint', face: 'Faceprint' };
+    const STEPS = {
+      finger: ['Register your fingerprint', 'Verify it again', 'Save'],
+      face: ['Scan your face', 'Scan again to confirm', 'Save'],
+    };
 
     const video = $('scanVideo');
     const mesh = $('scanMesh');
     const view = $('scanView');
     const tip = $('scanTip');
-    const msg = $('scanMsg');
-    const main = $('scanMain');
-    const remove = $('scanDelete');
+    const ui = {};
+    ['finger', 'face'].forEach((k) => {
+      ui[k] = { msg: $(k + 'Msg'), main: $(k + 'Main'), remove: $(k + 'Delete'), list: $(k + 'Steps'), action: null };
+    });
 
     const work = document.createElement('canvas');
     work.width = work.height = SIZE;
@@ -320,7 +325,6 @@
     let api = null;
     let saved = null;
     let owner = 0;
-    const kind = 'face';
     let session = 0;
     let stream = null;
     let loop = null;
@@ -331,28 +335,40 @@
     let samples = [];
     let previous = null;
     let covered = 0;
+    let first = null;
     let result = null;
-    let action = null;
+    let options = null;
+    let credentialId = null;
     let busy = false;
     let yaw = 0;
     let drag = null;
 
     const say = (text) => { if (tip.textContent !== text) tip.textContent = text; };
-    const fail = (text) => { msg.textContent = text || ''; msg.hidden = !text; };
+    const fail = (kind, text) => note(ui[kind].msg, text);
+    const request = (action, extra) => api(action, extra).catch(() => ({ error: 'offline' }));
+    const reason = (d, text) => (d.error && d.error !== 'offline' ? d.error : text);
 
     function paintRows() {
-      const btn = $('identityBtn');
-      const val = btn.querySelector('.row-val');
-      const has = !!(saved && saved.face);
-      btn.disabled = !saved;
-      val.textContent = saved ? (has ? 'Saved' : 'Change') : saved === false ? 'Unavailable' : '';
-      val.classList.toggle('empty', !has);
+      ['finger', 'face'].forEach((k) => {
+        const btn = $(k + 'Btn');
+        const val = btn.querySelector('.row-val');
+        const has = !!(saved && saved[k]);
+        btn.disabled = !saved;
+        val.textContent = saved ? (has ? 'Saved' : 'Verify') : saved === false ? 'Unavailable' : '';
+        val.classList.toggle('empty', !has);
+      });
+      const row = $('identityBtn');
+      const val = row.querySelector('.row-val');
+      const done = saved ? ['finger', 'face'].filter((k) => saved[k]).length : 0;
+      row.disabled = !saved;
+      val.textContent = saved ? (done === 2 ? 'Verified' : done === 1 ? '1 of 2' : 'Verify') : saved === false ? 'Unavailable' : '';
+      val.classList.toggle('empty', !done);
     }
 
     async function refresh() {
       if (!api) return;
       const at = owner;
-      const d = await api('list').catch(() => ({ error: 'offline' }));
+      const d = await request('list');
       if (at !== owner) return;
       if (d.prints) saved = d.prints;
       else if (!saved) saved = false;
@@ -374,7 +390,10 @@
       session++;
       stopCamera();
       cancelAnimationFrame(spin);
+      first = null;
       result = null;
+      options = null;
+      credentialId = null;
     }
 
     function reset() {
@@ -385,35 +404,261 @@
       paintRows();
     }
 
-    function setMode(mode, label, run) {
-      view.dataset.mode = mode;
+    function paintSteps(kind, at) {
+      ui[kind].list.replaceChildren(...STEPS[kind].map((text, i) => {
+        const item = el('li', 'row opt step' + (i < at ? ' done' : ''));
+        if (i === at) item.setAttribute('aria-current', 'step');
+        item.append(el('span', 'step-n', i < at ? '\u2713' : String(i + 1)), el('span', null, text));
+        return item;
+      }));
+    }
+
+    function setButtons(kind, label, run, trash) {
+      const { main, remove } = ui[kind];
       main.textContent = label;
       main.hidden = !label;
       main.disabled = false;
-      action = run;
-      remove.hidden = !(mode === 'idle' || mode === 'saved') || !(saved && saved[kind]);
+      ui[kind].action = run;
+      remove.hidden = !trash;
       remove.disabled = false;
     }
 
-    async function show() {
-      stop();
+    function lock(kind) {
+      busy = true;
+      ui[kind].main.disabled = ui[kind].remove.disabled = true;
+      fail(kind, '');
+    }
+
+    function unlock(kind) {
+      ui[kind].main.disabled = ui[kind].remove.disabled = false;
+    }
+
+    async function store(kind, extra) {
+      if (busy) return;
+      lock(kind);
       const at = session;
-      $('scanSheet').setAttribute('aria-label', TITLE);
-      $('scanTitle').textContent = TITLE;
-      $('scanHint').textContent = INTRO;
-      fail('');
-      say('');
-      if (!saved || !saved[kind]) {
-        setMode('idle', 'Start scan', start);
+      const who = owner;
+      const d = await request('set', { kind, ...extra });
+      if (who !== owner) return;
+      busy = false;
+      if (d.prints) {
+        saved = d.prints;
+        paintRows();
+      }
+      if (at !== session) return;
+      if (d.prints) {
+        if (kind === 'face') faceSaved();
+        else fingerSaved();
         return;
       }
-      setMode('saved', 'Rescan', start);
-      const d = await api('get', { kind }).catch(() => ({ error: 'offline' }));
+      unlock(kind);
+      fail(kind, reason(d, "Couldn't save. Try again."));
+    }
+
+    async function erase(kind) {
+      if (busy) return;
+      const restart = kind === 'face' ? showFace : showFinger;
+      if (ui[kind].remove.dataset.discard) {
+        restart();
+        return;
+      }
+      if (!window.confirm('Delete your ' + NAMES[kind] + '?')) return;
+      lock(kind);
+      const at = session;
+      const who = owner;
+      const d = await request('delete', { kind });
+      if (who !== owner) return;
+      busy = false;
+      if (d.prints) {
+        saved = d.prints;
+        paintRows();
+      }
+      if (at !== session) return;
+      if (d.prints) restart();
+      else {
+        unlock(kind);
+        fail(kind, "Couldn't delete. Try again.");
+      }
+    }
+
+    const b64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const descriptors = (list) => (list || []).map((c) => ({ ...c, id: bytes(c.id) }));
+    const fingerTip = (text) => note($('fingerTip'), text);
+
+    function fingerButtons(step, label, run, discard) {
+      paintSteps('finger', step);
+      ui.finger.remove.dataset.discard = discard ? '1' : '';
+      setButtons('finger', label, run, discard || !!(saved && saved.finger));
+    }
+
+    function fingerSaved() {
+      paintSteps('finger', 3);
+      fingerTip('Saved');
+      ui.finger.remove.dataset.discard = '';
+      setButtons('finger', 'Redo', showFingerStart, true);
+    }
+
+    async function prepareFinger() {
+      const at = session;
+      fingerButtons(0, 'Start', null, false);
+      ui.finger.main.disabled = true;
+      const d = await request('options', { kind: 'finger' });
+      if (at !== session) return;
+      if (!d.options) {
+        fingerButtons(0, 'Try again', showFingerStart, false);
+        fail('finger', reason(d, "Couldn't reach the server. Try again."));
+        return;
+      }
+      options = d.options;
+      fingerButtons(0, 'Start', register, false);
+    }
+
+    async function showFingerStart() {
+      stop();
+      fail('finger', '');
+      fingerTip('');
+      const at = session;
+      const supported = window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+      if (at !== session) return;
+      if (!supported) {
+        fingerButtons(0, '', null, false);
+        fail('finger', 'This device or browser has no fingerprint or screen lock support.');
+        return;
+      }
+      prepareFinger();
+    }
+
+    function showFinger() {
+      stop();
+      fail('finger', '');
+      fingerTip('');
+      if (saved && saved.finger) fingerSaved();
+      else showFingerStart();
+    }
+
+    async function register() {
+      if (busy || !options) return;
+      lock('finger');
+      fingerTip('Follow your device\u2019s prompt.');
+      const at = session;
+      let credential = null;
+      try {
+        const o = options;
+        credential = await navigator.credentials.create({
+          publicKey: { ...o, challenge: bytes(o.challenge), user: { ...o.user, id: bytes(o.user.id) }, excludeCredentials: descriptors(o.excludeCredentials) },
+        });
+      } catch (_) {}
+      busy = false;
+      if (at !== session) return;
+      fingerTip('');
+      if (!credential) {
+        unlock('finger');
+        fail('finger', 'Nothing was registered. Try again.');
+        return;
+      }
+      lock('finger');
+      const r = credential.response;
+      const d = await request('register', {
+        kind: 'finger',
+        value: {
+          id: credential.id,
+          rawId: b64(credential.rawId),
+          type: credential.type,
+          clientExtensionResults: credential.getClientExtensionResults(),
+          response: { clientDataJSON: b64(r.clientDataJSON), attestationObject: b64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] },
+        },
+      });
+      busy = false;
+      if (at !== session) return;
+      if (!d.options) {
+        await showFingerStart();
+        fail('finger', reason(d, "Couldn't register. Try again."));
+        return;
+      }
+      options = d.options;
+      credentialId = credential.id;
+      fingerButtons(1, 'Verify', verify, true);
+    }
+
+    async function verify() {
+      if (busy || !options) return;
+      lock('finger');
+      fingerTip('Follow your device\u2019s prompt.');
+      const at = session;
+      let credential = null;
+      try {
+        credential = await navigator.credentials.get({
+          publicKey: { ...options, challenge: bytes(options.challenge), allowCredentials: descriptors(options.allowCredentials) },
+        });
+      } catch (_) {}
+      busy = false;
+      if (at !== session) return;
+      fingerTip('');
+      if (!credential) {
+        unlock('finger');
+        fail('finger', 'Not verified. Try again.');
+        return;
+      }
+      lock('finger');
+      const r = credential.response;
+      const d = await request('verify', {
+        kind: 'finger',
+        value: {
+          id: credential.id,
+          rawId: b64(credential.rawId),
+          type: credential.type,
+          clientExtensionResults: credential.getClientExtensionResults(),
+          response: {
+            clientDataJSON: b64(r.clientDataJSON),
+            authenticatorData: b64(r.authenticatorData),
+            signature: b64(r.signature),
+            userHandle: r.userHandle ? b64(r.userHandle) : undefined,
+          },
+        },
+      });
+      busy = false;
+      if (at !== session) return;
+      if (!d.verified) {
+        unlock('finger');
+        fail('finger', reason(d, 'Not verified. Try again.'));
+        return;
+      }
+      fingerButtons(2, 'Save', () => store('finger', {}), true);
+    }
+
+    function faceButtons(step, mode, label, run, discard) {
+      paintSteps('face', step);
+      view.dataset.mode = mode;
+      view.hidden = mode === 'off';
+      ui.face.remove.dataset.discard = discard ? '1' : '';
+      setButtons('face', label, run, discard || (mode !== 'live' && !!(saved && saved.face)));
+    }
+
+    function faceSaved() {
+      first = null;
+      result = null;
+      faceButtons(3, 'saved', 'Rescan', start, false);
+      say('Saved');
+    }
+
+    async function showFace() {
+      stop();
+      const at = session;
+      fail('face', '');
+      say('');
+      if (!saved || !saved.face) {
+        faceButtons(0, 'off', 'Start scan', start, false);
+        return;
+      }
+      faceButtons(3, 'saved', 'Rescan', start, false);
+      mesh.getContext('2d').clearRect(0, 0, mesh.width, mesh.height);
+      const d = await request('get', { kind: 'face' });
       if (at !== session) return;
       if (d.print) {
         await loadLibrary().catch(() => {});
         if (at === session) preview(d.print);
-      } else fail("Couldn't load your saved scan.");
+      } else fail('face', "Couldn't load your saved scan.");
     }
 
     function loadLibrary() {
@@ -441,11 +686,29 @@
       return landmarker;
     }
 
-    async function start() {
+    function restartFace(step, message) {
+      stopCamera();
+      say('');
+      faceButtons(step, 'off', 'Try again', step ? confirmScan : start, !!step);
+      fail('face', message);
+    }
+
+    function start() {
       stop();
+      scan(0);
+    }
+
+    function confirmScan() {
+      session++;
+      stopCamera();
+      cancelAnimationFrame(spin);
+      scan(1);
+    }
+
+    async function scan(step) {
       const at = session;
-      fail('');
-      setMode('live', '', null);
+      fail('face', '');
+      faceButtons(step, 'live', '', null, false);
       say('Starting camera');
       let media;
       try {
@@ -454,10 +717,7 @@
           video: { facingMode: { ideal: 'user' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         });
       } catch (err) {
-        if (at !== session) return;
-        setMode('idle', 'Try again', start);
-        say('');
-        fail(err && err.name === 'NotAllowedError' ? 'Allow camera access to scan.' : 'No camera available.');
+        if (at === session) restartFace(step, err && err.name === 'NotAllowedError' ? 'Allow camera access to scan.' : 'No camera available.');
         return;
       }
       if (at !== session) {
@@ -471,14 +731,10 @@
         say('Loading scanner');
         await loadLandmarker();
       } catch (_) {
-        if (at !== session) return;
-        stopCamera();
-        setMode('idle', 'Try again', start);
-        say('');
-        fail("Scanner didn't load. Check your connection.");
+        if (at === session) restartFace(step, "Scanner didn't load. Check your connection.");
         return;
       }
-      if (at === session) tick(at);
+      if (at === session) tick(at, step);
     }
 
     function grab() {
@@ -601,36 +857,51 @@
       return { v: 1, points };
     }
 
-    function tick(at) {
+    const distance = (a, b) => {
+      let sum = 0;
+      for (let i = 0; i < a.length; i += 3) sum += (a[i] - b[i]) ** 2 + (a[i + 1] - b[i + 1]) ** 2;
+      return Math.sqrt(sum / (a.length / 3));
+    };
+
+    function finishScan(step, data) {
+      stopCamera();
+      say('');
+      if (!step) {
+        first = data;
+        preview(data);
+        faceButtons(1, 'review', 'Scan again', confirmScan, true);
+        return;
+      }
+      if (distance(first.points, data.points) > FACE_MATCH) {
+        restartFace(1, "That didn't match your first scan. Try again.");
+        return;
+      }
+      result = data;
+      preview(data);
+      faceButtons(2, 'review', 'Save', () => store('face', { first, second: result }), true);
+    }
+
+    function tick(at, step) {
       if (at !== session) return;
       let check = null;
       try {
         if (grab()) check = checkFace(measure());
       } catch (_) {
-        stopCamera();
-        setMode('idle', 'Try again', start);
-        say('');
-        fail('The scan stopped. Try again.');
+        restartFace(step, 'The scan stopped. Try again.');
         return;
       }
       if (check && check.sample) {
         samples.push(check.sample);
         say('Hold still ' + Math.round((samples.length / NEEDED) * 100) + '%');
         if (samples.length >= NEEDED) {
-          const data = buildFace(samples);
-          stopCamera();
-          say('');
-          preview(data);
-          setMode('review', 'Save', save);
-          result = data;
-          remove.hidden = false;
+          finishScan(step, buildFace(samples));
           return;
         }
       } else if (check) {
         samples = [];
         say(check.tip);
       }
-      loop = setTimeout(() => tick(at), 110);
+      loop = setTimeout(() => tick(at, step), 110);
     }
 
     function detail(points) {
@@ -693,60 +964,10 @@
       spin = requestAnimationFrame(draw);
     }
 
-    async function save() {
-      if (busy || !result) return;
-      busy = true;
-      main.disabled = remove.disabled = true;
-      fail('');
-      const at = session;
-      const who = owner;
-      const d = await api('set', { kind, value: result }).catch(() => ({ error: 'offline' }));
-      if (who !== owner) return;
-      busy = false;
-      if (d.prints) {
-        saved = d.prints;
-        paintRows();
-      }
-      if (at !== session) return;
-      if (!d.prints) {
-        main.disabled = remove.disabled = false;
-        fail(d.error && d.error !== 'offline' ? d.error : "Couldn't save. Try again.");
-        return;
-      }
-      result = null;
-      setMode('saved', 'Rescan', start);
-      say('Saved');
-    }
-
-    async function erase() {
-      if (busy) return;
-      if (view.dataset.mode === 'review') {
-        show();
-        return;
-      }
-      if (!window.confirm('Delete your ' + TITLE + '?')) return;
-      busy = true;
-      main.disabled = remove.disabled = true;
-      fail('');
-      const at = session;
-      const who = owner;
-      const d = await api('delete', { kind }).catch(() => ({ error: 'offline' }));
-      if (who !== owner) return;
-      busy = false;
-      if (d.prints) {
-        saved = d.prints;
-        paintRows();
-      }
-      if (at !== session) return;
-      if (d.prints) show();
-      else {
-        main.disabled = remove.disabled = false;
-        fail("Couldn't delete. Try again.");
-      }
-    }
-
-    main.addEventListener('click', () => { if (action) action(); });
-    remove.addEventListener('click', erase);
+    ['finger', 'face'].forEach((k) => {
+      ui[k].main.addEventListener('click', () => { if (ui[k].action) ui[k].action(); });
+      ui[k].remove.addEventListener('click', () => erase(k));
+    });
     mesh.addEventListener('pointerdown', (e) => {
       drag = e.clientX;
       mesh.setPointerCapture(e.pointerId);
@@ -758,14 +979,15 @@
     });
     ['pointerup', 'pointercancel'].forEach((t) => mesh.addEventListener(t, () => { drag = null; }));
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && stream) show();
+      if (document.hidden && stream) showFace();
     });
 
     return {
       init: (fn) => { api = fn; },
       refresh,
       reset,
-      show,
+      showFinger,
+      showFace,
       stop,
     };
   })();
@@ -1530,7 +1752,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), scan: $('scanSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -1560,8 +1782,9 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
-    if (name === 'scan') prints.show();
-    else if (last === 'scan') prints.stop();
+    if (last === 'finger' || last === 'face') prints.stop();
+    if (name === 'finger') prints.showFinger();
+    else if (name === 'face') prints.showFace();
     Object.keys(sheets).forEach((k) => {
       const open = k === name || (k === 'profile' && about);
       sheets[k].classList.toggle('open', open);
@@ -1600,7 +1823,9 @@
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
-  $('identityBtn').addEventListener('click', () => openSheet('scan'));
+  $('identityBtn').addEventListener('click', () => openSheet('identity'));
+  $('fingerBtn').addEventListener('click', () => openSheet('finger'));
+  $('faceBtn').addEventListener('click', () => openSheet('face'));
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => openSheet('providers'));
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));

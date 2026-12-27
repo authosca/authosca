@@ -509,10 +509,17 @@ div.row { cursor: default; }
 #emailVal { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
 #editSheet div.row { cursor: default; }
 .prints { margin-top: 20px; }
-#scanSheet { z-index: 22; top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); outline: none; transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
-#scanSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
-#scanSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; padding-top: 8px; }
-.scan-view { position: relative; width: min(100%, 52vh); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 34px; background: var(--surface); }
+#identitySheet, #fingerSheet, #faceSheet { z-index: 22; top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); outline: none; transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
+#identitySheet.open, #fingerSheet.open, #faceSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
+:is(#identitySheet, #fingerSheet, #faceSheet) .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; padding-top: 8px; }
+:is(#identitySheet, #fingerSheet, #faceSheet) .grp { background: var(--surface); }
+.steps { margin: 0 0 16px; padding: 0; list-style: none; }
+.step { justify-content: flex-start; color: var(--muted); cursor: default; }
+.step[aria-current="step"] { color: var(--text); }
+.step-n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--raise); font-size: 0.75rem; }
+.step[aria-current="step"] .step-n, .step.done .step-n { background: var(--white-grad); color: #101211; }
+.steps-tip { text-align: center; }
+.scan-view { position: relative; width: min(100%, 40vh); aspect-ratio: 1; margin-inline: auto; overflow: hidden; border-radius: 34px; background: var(--surface); }
 .scan-view video, .scan-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .scan-view canvas { touch-action: none; cursor: grab; }
 .scan-view video { transform: scaleX(-1); }
@@ -521,8 +528,8 @@ div.row { cursor: default; }
 .scan-guide { position: absolute; left: 16%; top: 7%; width: 68%; height: 86%; border: 2px dashed rgba(255, 255, 255, 0.85); border-radius: 50%; box-shadow: 0 0 0 999px rgba(16, 18, 17, 0.55); pointer-events: none; }
 .scan-tip { position: absolute; left: 12px; right: 12px; bottom: 12px; width: fit-content; margin: 0 auto; padding: 6px 14px; border-radius: 999px; background: rgba(16, 18, 17, 0.82); color: #fff; font-size: 0.875rem; font-weight: 500; text-align: center; }
 .scan-tip:empty { display: none; }
-#scanDelete[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { #scanSheet, #scanSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
+.scan-view[hidden], .ask-clear[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { #identitySheet, #fingerSheet, #faceSheet, #identitySheet.open, #fingerSheet.open, #faceSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
 .phone { position: relative; }
 .phone-flag { position: absolute; left: 14px; top: 50%; translate: 0 -50%; font-size: 1.25rem; line-height: 1; pointer-events: none; }
 .phone.has-flag .in { padding-left: 48px; }
