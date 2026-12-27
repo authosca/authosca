@@ -782,17 +782,14 @@
   });
 
   function paintAccount() {
-    $('emailVal').textContent = user && user.email ? 'Saved' : 'Not shared';
+    const email = user && user.email;
+    $('emailVal').textContent = email ? 'Saved' : 'Not shared';
+    $('emailVal').classList.toggle('empty', !email);
+    $('emailBtn').disabled = !profile || !email;
     ['phone', 'citizenship'].forEach((k) => {
       const { btn, val } = rows[k];
       const value = account && account[k];
-      let text = '';
-      if (value && k === 'citizenship') text = 'Saved';
-      else if (value) {
-        const lib = window.libphonenumber;
-        const parsed = lib && lib.parsePhoneNumberFromString(value);
-        text = parsed ? parsed.formatInternational() : value;
-      }
+      const text = value ? 'Saved' : '';
       btn.disabled = !profile || !account;
       val.textContent = account ? text || 'Change' : account === false ? 'Unavailable' : '';
       val.classList.toggle('empty', !text);
@@ -941,6 +938,14 @@
     askSave.hidden = false;
     askBody.append(select, input);
     input.focus({ preventScroll: true });
+  }
+
+  function showEmail() {
+    openAsk('Your email', 'Apps can ask for this.');
+    const grp = el('div', 'grp');
+    grp.appendChild(el('div', 'row opt', user.email));
+    askBody.appendChild(grp);
+    $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
   }
 
   async function geo(file) {
@@ -1126,7 +1131,8 @@
     rows.birthday.btn.after(btn);
     rows.citizenship = { btn, val };
     rows.phone = { btn: $('phoneBtn'), val: $('phoneVal') };
-    ['phone', 'citizenship'].forEach((k) => rows[k].btn.addEventListener('click', () => {
+    rows.email = { btn: $('emailBtn'), val: $('emailVal') };
+    ['email', 'phone', 'citizenship'].forEach((k) => rows[k].btn.addEventListener('click', () => {
       pushSheet({ sheet: 'edit', field: k });
       showField(k);
     }));
@@ -1166,6 +1172,10 @@
     viewSeq++;
     addressSubmit = null;
     clearExtra = null;
+    if (field === 'email') {
+      showEmail();
+      return;
+    }
     if (field === 'phone' || field === 'citizenship') {
       if (!account) {
         showField(null);
