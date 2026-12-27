@@ -621,13 +621,13 @@
     }
 
     function checkFinger(stats) {
-      if (stats.light < 60) return { tip: 'Move to light area' };
-      if (stats.light > 225 || stats.glare > 0.1) return { tip: 'Avoid glare' };
-      if (stats.skin < 0.7) return { tip: 'Fill the oval with your fingertip' };
-      if (stats.moved > 8) return { tip: 'Hold still' };
+      if (stats.light < 45) return { tip: 'Move to light area' };
+      if (stats.light > 232 || stats.glare > 0.1) return { tip: 'Avoid glare' };
+      if (stats.skin < 0.45) return { tip: 'Fill the oval with your fingertip' };
+      if (stats.moved > 16) return { tip: 'Hold still' };
       const found = ridges();
-      if (found.energy < 2.2) return { tip: 'Blurry, move back slightly' };
-      if (found.coherence < 0.3) return { tip: 'Show your ridges to the camera' };
+      if (found.energy < 1.3) return { tip: 'Blurry, move back slightly' };
+      if (found.coherence < 0.2) return { tip: 'Show your ridges to the camera' };
       return { sample: found };
     }
 
@@ -679,10 +679,11 @@
         fail('The scan stopped. Try again.');
         return;
       }
+      const needed = kind === 'face' ? NEEDED : 6;
       if (check && check.sample) {
         samples.push(check.sample);
-        say('Hold still ' + Math.round((samples.length / NEEDED) * 100) + '%');
-        if (samples.length >= NEEDED) {
+        say('Hold still ' + Math.round((samples.length / needed) * 100) + '%');
+        if (samples.length >= needed) {
           const data = kind === 'face' ? buildFace(samples) : buildFinger(samples.reduce((a, b) => (b.coherence * b.energy > a.coherence * a.energy ? b : a)));
           stopCamera();
           say('');
@@ -693,7 +694,7 @@
           return;
         }
       } else if (check) {
-        samples = [];
+        if (kind === 'face') samples = [];
         say(check.tip);
       }
       loop = setTimeout(() => tick(at), 110);
