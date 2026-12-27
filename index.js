@@ -244,16 +244,6 @@
   const current = (k) => (k === 'languages' ? profile[k] || [] : profile[k] || '');
   const nameIn = (list, v) => (list.find((o) => o[0] === v) || [v, v])[1];
 
-  function show(f) {
-    const v = current(f.k);
-    if (!v.length) return '';
-    if (f.type === 'select') return nameIn(f.opts, v);
-    if (f.type === 'langs') return v.map((l) => nameIn(LANGS, l)).join(', ');
-    if (f.type === 'url') return 'Added';
-    if (f.type === 'date') return new Date(v + 'T00:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
-    return v;
-  }
-
   function buildList() {
     GROUPS.forEach(([title, keys]) => {
       const grp = el('div', 'grp');
@@ -308,8 +298,9 @@
     const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
     const SIZE = 480;
     const NEEDED = 14;
+    const BANGS_LIMIT = 60;
     const TITLE = 'Identity';
-    const INTRO = 'A detailed 3D map of your face, encrypted and saved to your account. Apps can\u2019t access it.';
+    const INTRO = 'A detailed 3D map of your face, encrypted and saved to your account. Apps can\u2019t access it. Take off glasses, hats and masks first.';
 
     const video = $('scanVideo');
     const mesh = $('scanMesh');
@@ -339,6 +330,7 @@
     let edges = [];
     let samples = [];
     let previous = null;
+    let covered = 0;
     let result = null;
     let action = null;
     let busy = false;
@@ -353,7 +345,7 @@
       const val = btn.querySelector('.row-val');
       const has = !!(saved && saved.face);
       btn.disabled = !saved;
-      val.textContent = saved ? (has ? 'Saved' : 'Add') : saved === false ? 'Unavailable' : '';
+      val.textContent = saved ? (has ? 'Saved' : 'Change') : saved === false ? 'Unavailable' : '';
       val.classList.toggle('empty', !has);
     }
 
@@ -375,6 +367,7 @@
       video.srcObject = null;
       previous = null;
       samples = [];
+      covered = 0;
     }
 
     function stop() {
@@ -414,7 +407,7 @@
         setMode('idle', 'Start scan', start);
         return;
       }
-      setMode('saved', 'Scan again', start);
+      setMode('saved', 'Rescan', start);
       const d = await api('get', { kind }).catch(() => ({ error: 'offline' }));
       if (at !== session) return;
       if (d.print) {
@@ -526,6 +519,38 @@
       return { light: light / count, glare: glare / count, moved };
     }
 
+    function patch(point) {
+      const size = 12;
+      const at = (v) => Math.max(0, Math.min(SIZE - size, Math.round(v * SIZE - size / 2)));
+      const px = workCtx.getImageData(at(point.x), at(point.y), size, size).data;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let sum = 0;
+      let squares = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const y = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        r += px[i];
+        g += px[i + 1];
+        b += px[i + 2];
+        sum += y;
+        squares += y * y;
+      }
+      const n = size * size;
+      const total = r + g + b || 1;
+      return { light: sum / n, rough: Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2)), red: r / total, green: g / total };
+    }
+
+    function hairOnForehead(p, left, right) {
+      const light = (left.light + right.light) / 2;
+      const red = (left.red + right.red) / 2;
+      const green = (left.green + right.green) / 2;
+      const rough = Math.max(left.rough, right.rough);
+      return [151, 108, 337, 69, 299].map((i) => patch(p[i])).filter((q) =>
+        q.light < light * 0.62 || q.rough > rough + 18 || Math.hypot(q.red - red, q.green - green) > 0.06
+      ).length >= 2;
+    }
+
     function checkFace(stats) {
       const faces = landmarker.detect(work).faceLandmarks;
       if (!faces.length) return { tip: stats.light < 60 ? 'Move to light area' : 'Show your face' };
@@ -539,9 +564,22 @@
       if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.1 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.12) return { tip: 'Center your face' };
       const turn = (p[1].x - p[234].x) / (p[454].x - p[234].x);
       const nod = (p[1].y - p[10].y) / (p[152].y - p[10].y);
-      if (Math.abs(turn - 0.5) > 0.1 || nod < 0.44 || nod > 0.7) return { tip: 'Look straight ahead' };
+      if (turn > 0.6) return { tip: 'Turn slightly right' };
+      if (turn < 0.4) return { tip: 'Turn slightly left' };
+      if (nod < 0.44) return { tip: 'Lower your chin' };
+      if (nod > 0.7) return { tip: 'Raise your chin' };
       const roll = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x);
       if (Math.abs(roll) > 0.17) return { tip: 'Keep your head level' };
+      const gap = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
+      if ((gap(159, 145) / gap(33, 133) + gap(386, 374) / gap(362, 263)) / 2 < 0.12) return { tip: 'Open your eyes' };
+      if (gap(13, 14) / gap(61, 291) > 0.25) return { tip: 'Close your mouth' };
+      const left = patch(p[50]);
+      const right = patch(p[280]);
+      if (Math.min(left.light, right.light) < Math.max(left.light, right.light) * 0.55) return { tip: 'Light your face evenly' };
+      if (covered < BANGS_LIMIT && hairOnForehead(p, left, right)) {
+        covered++;
+        return { tip: 'Move your bangs up' };
+      }
       if (stats.moved > 9) return { tip: 'Hold still' };
       return { sample: p.slice(0, 478).map((q) => [q.x, q.y, q.z]) };
     }
@@ -619,14 +657,23 @@
       const ctx = mesh.getContext('2d');
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const model = detail(data.points);
+      const centre = [0, 1, 2].map((a) => {
+        const all = model.nodes.map((node) => node[a]);
+        return (Math.min(...all) + Math.max(...all)) / 2;
+      });
+      const nodes = model.nodes.map((node) => node.map((v, a) => v - centre[a]));
+      let angle = 0.3;
+      let last = null;
       yaw = 0;
       const draw = (time) => {
-        const turn = yaw + (still ? 0.3 : Math.sin(time / 1400) * 0.5);
+        if (!still && drag === null && last !== null) angle += Math.max(0, time - last) / 1000;
+        last = time;
+        const turn = angle + yaw;
         const c = Math.cos(turn);
         const s = Math.sin(turn);
         const mid = mesh.width / 2;
         const scale = mesh.width / 1500;
-        const p = model.nodes.map(([x, y, z]) => [mid + (x * c - z * s) * scale, mid + y * scale]);
+        const p = nodes.map(([x, y, z]) => [mid + (x * c - z * s) * scale, mid + y * scale]);
         ctx.clearRect(0, 0, mesh.width, mesh.height);
         ctx.lineWidth = 1;
         ctx.strokeStyle = 'rgba(235, 235, 235, 0.32)';
@@ -667,7 +714,7 @@
         return;
       }
       result = null;
-      setMode('saved', 'Scan again', start);
+      setMode('saved', 'Rescan', start);
       say('Saved');
     }
 
@@ -706,7 +753,7 @@
     });
     mesh.addEventListener('pointermove', (e) => {
       if (drag === null) return;
-      yaw = Math.max(-1.1, Math.min(1.1, yaw + (e.clientX - drag) / 120));
+      yaw += (e.clientX - drag) / 120;
       drag = e.clientX;
     });
     ['pointerup', 'pointercancel'].forEach((t) => mesh.addEventListener(t, () => { drag = null; }));
@@ -735,19 +782,19 @@
   });
 
   function paintAccount() {
-    $('emailVal').textContent = (user && user.email) || 'Not shared';
+    $('emailVal').textContent = user && user.email ? 'Saved' : 'Not shared';
     ['phone', 'citizenship'].forEach((k) => {
       const { btn, val } = rows[k];
       const value = account && account[k];
       let text = '';
-      if (value && k === 'citizenship') text = flag(value) + ' ' + countryName(value);
+      if (value && k === 'citizenship') text = 'Saved';
       else if (value) {
         const lib = window.libphonenumber;
         const parsed = lib && lib.parsePhoneNumberFromString(value);
         text = parsed ? parsed.formatInternational() : value;
       }
       btn.disabled = !profile || !account;
-      val.textContent = account ? text || 'Add' : account === false ? 'Unavailable' : '';
+      val.textContent = account ? text || 'Change' : account === false ? 'Unavailable' : '';
       val.classList.toggle('empty', !text);
     });
   }
@@ -1088,9 +1135,9 @@
   function paintList() {
     FORM.forEach((f) => {
       const { btn, val } = rows[f.k];
-      const text = profile ? show(f) : '';
+      const text = profile && current(f.k).length ? 'Saved' : '';
       btn.disabled = !profile;
-      val.textContent = profile ? text || 'Add' : '';
+      val.textContent = profile ? text || 'Change' : '';
       val.classList.toggle('empty', !text);
     });
     paintAccount();
