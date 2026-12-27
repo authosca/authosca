@@ -234,6 +234,7 @@
   let saving = false;
   let loadFailed = false;
   let addressSubmit = null;
+  let clearExtra = null;
 
   const note = (node, text) => {
     node.textContent = text || '';
@@ -284,12 +285,6 @@
   const countryOpts = (codes) => codes
     .map((c) => ({ value: c, text: countryName(c), label: flag(c) + '  ' + countryName(c) }))
     .sort((a, b) => a.text.localeCompare(b.text));
-  const day = (time) => new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const lockedUntil = (k) => {
-    const next = account && account[k + '_next'];
-    return next && Date.parse(next) > Date.now() ? next : null;
-  };
-
   let account = null;
   let viewSeq = 0;
   const geoCache = {};
@@ -388,15 +383,6 @@
     return wrap;
   }
 
-  function removeLink(label, k) {
-    const b = el('button', 'link-btn', label);
-    b.type = 'button';
-    b.addEventListener('click', () => {
-      if (window.confirm('Remove it? The 7-day limit still applies before you can add a new one.')) saveAccount(k, '');
-    });
-    return b;
-  }
-
   function openAsk(title, hint) {
     $('askTitle').textContent = title;
     $('askHint').textContent = hint;
@@ -410,29 +396,22 @@
 
   function showCitizenship() {
     const value = account.citizenship || '';
-    const until = lockedUntil('citizenship');
-    openAsk('What is your citizenship?', until ? 'You can change this again on ' + day(until) + '.' : 'You can change this once every 7 days.');
-    if (until) {
-      if (value) askBody.append(el('p', 'locked', flag(value) + '  ' + countryName(value)), removeLink('Remove citizenship', 'citizenship'));
-    } else {
-      askBody.append(picker(countryOpts(CITIZEN_CODES), value, 'Search countries', (o) => {
-        if (o.value === value) goBack();
-        else if (window.confirm('Set citizenship to ' + o.text + '? You can\u2019t change it again for 7 days.')) saveAccount('citizenship', o.value);
-      }));
-      if (value) askBody.append(removeLink('Remove citizenship', 'citizenship'));
-    }
+    openAsk('What is your citizenship?', 'Apps can\u2019t ask for this yet.');
+    const opts = countryOpts(CITIZEN_CODES).concat({ value: '', text: 'Prefer not to say', label: 'Prefer not to say' });
+    askBody.append(picker(opts, value, 'Search countries', (o) => {
+      if (o.value === value) goBack();
+      else saveAccount('citizenship', o.value);
+    }));
     $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
   }
 
   function showPhone() {
     const lib = window.libphonenumber;
     const value = account.phone || '';
-    const until = lockedUntil('phone');
-    openAsk('What is your phone number?', until ? 'You can change this again on ' + day(until) + '.' : 'You can change this once every 7 days.');
+    openAsk('What is your phone number?', 'Apps can\u2019t ask for this yet.');
     const saved = lib && value ? lib.parsePhoneNumberFromString(value) : null;
-    if (until || !lib) {
-      if (!lib) note(askMsg, 'Phone tools did not load. Reload and try again.');
-      if (value) askBody.append(el('p', 'locked', saved ? saved.formatInternational() : value), removeLink('Remove phone', 'phone'));
+    if (!lib) {
+      note(askMsg, 'Phone tools did not load. Reload and try again.');
       $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
       return;
     }
@@ -459,7 +438,7 @@
       parsed = lib.parsePhoneNumberFromString(input.value, region);
       const ok = !!parsed && parsed.isValid();
       note(askMsg, input.value && !ok ? 'Enter a complete, valid number.' : '');
-      askSave.disabled = saving || !ok || parsed.number === value;
+      askSave.disabled = saving || (input.value ? !ok || parsed.number === value : !value);
     };
     const format = (e) => {
       const atEnd = input.selectionStart === input.value.length;
@@ -479,10 +458,9 @@
       input.value = input.value.replace(/^\+\d+\s*/, '');
       format();
     });
-    readValue = () => (parsed && parsed.isValid() ? parsed.number : null);
+    readValue = () => (!input.value ? '' : parsed && parsed.isValid() ? parsed.number : null);
     askSave.hidden = false;
     askBody.append(select, input);
-    if (value) askBody.append(removeLink('Remove phone', 'phone'));
     input.focus({ preventScroll: true });
   }
 
@@ -522,6 +500,7 @@
       const alive = () => seq === viewSeq && field === key;
       const titles = { country: 'Which country?', province: 'Which province or state?', city: 'Which city?', street: 'What is the street address?' };
       openAsk(titles[name], stored ? 'Saved: ' + stored : 'Apps can ask for this.');
+      clearExtra = null;
 
       const trail = el('div', 'chips trail');
       [['country', parts.country && flag(parts.country) + ' ' + countryName(parts.country)], ['province', parts.province], ['city', parts.city]].forEach(([to, text]) => {
@@ -610,12 +589,19 @@
         return;
       }
 
-      const check = () => { askSave.disabled = saving || !addressPart(one.value); };
+      let cleared = false;
+      const removing = () => cleared && !!stored && !addressPart(one.value) && !addressPart(two.value);
+      const check = () => { askSave.disabled = saving || (!addressPart(one.value) && !removing()); };
+      clearExtra = () => {
+        cleared = true;
+        check();
+      };
       const one = typed('Street address 1', 60, parts.street1, check);
       const two = typed('Street address 2 (optional)', 40, parts.street2, check);
       askSave.hidden = false;
       check();
       readValue = () => {
+        if (removing()) return '';
         parts.street1 = addressPart(one.value);
         parts.street2 = addressPart(two.value);
         return [parts.street1, parts.street2, parts.city, parts.province, countryName(parts.country)].map(addressPart).filter(Boolean).join(', ');
@@ -700,6 +686,7 @@
 
     viewSeq++;
     addressSubmit = null;
+    clearExtra = null;
     if (field === 'phone' || field === 'citizenship') {
       if (!account) {
         showField(null);
@@ -756,6 +743,11 @@
         setHint(picked.size + '/' + MAX_LANGS);
       };
       readValue = () => [...picked];
+      clearExtra = () => {
+        picked.clear();
+        paint();
+        changed();
+      };
       LANGS.forEach(([code, name]) => {
         const c = el('button', 'chip', name);
         c.type = 'button';
@@ -849,13 +841,22 @@
     if (field === k) goBack();
   }
 
+  $('askClear').addEventListener('click', () => {
+    if (saving) return;
+    askBody.querySelectorAll('input.in, textarea.in').forEach((input) => {
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    });
+    if (clearExtra) clearExtra();
+  });
+
   askView.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!field || askSave.hidden || askSave.disabled) return;
     if (addressSubmit) addressSubmit();
     else if (field === 'phone') {
       const number = readValue();
-      if (number && window.confirm('Save ' + number + '? You can\u2019t change it again for 7 days.')) saveAccount('phone', number);
+      if (number !== null) saveAccount('phone', number);
     } else saveField(field, readValue());
   });
 

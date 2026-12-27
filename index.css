@@ -296,6 +296,13 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .ask .btn { width: 100%; margin-top: 16px; border: 0; border-radius: 999px; cursor: pointer; }
 .ask .btn:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
 .ask .btn[hidden] { display: none; }
+.ask-actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+.ask-actions:has(> .btn[hidden]) { display: none; }
+.ask .ask-actions .btn { flex: 1; min-width: 0; width: auto; margin-top: 0; }
+.ask-clear { flex: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line) inset; color: var(--white-2); cursor: pointer; transition: transform 0.16s var(--ease-out), background-color 0.2s ease; }
+.ask-clear:active { transform: scale(var(--press)); }
+@media (hover: hover) and (pointer: fine) { .ask-clear:hover { background: var(--raise-hi); color: #fff; } }
+@media (prefers-reduced-motion: reduce) { .ask-clear:active { transform: none; } }
 .pop-scroll > .set-msg { margin: -4px 6px 0; }
 
 .booting .gs { visibility: hidden; }
@@ -499,6 +506,5 @@ div.row { cursor: default; }
 #askBody > .pick + .in { margin-top: 16px; }
 .trail { justify-content: center; margin-bottom: 14px; }
 .link-btn { display: block; margin: 16px auto 0; padding: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.875rem; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.locked { margin: 0; text-align: center; font-size: 1.15rem; }
 #emailVal { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
 #editSheet div.row { cursor: default; }
