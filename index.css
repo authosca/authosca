@@ -494,3 +494,11 @@ div.row { cursor: default; }
 .dev-item > .row { border-top: 0; }
 .dev-item .row.opt { font-size: 0.875rem; }
 @media (max-width: 359px) { .dev-item summary { gap: 8px; padding-inline: 12px; font-size: 0.8125rem; } .dev-item .dev-seen { font-size: 0.75rem; } }
+.pick .in { margin-bottom: 12px; }
+#askBody > .in + .in, #askBody > .pick + .in { margin-top: 10px; }
+#askBody > .pick + .in { margin-top: 16px; }
+.trail { justify-content: center; margin-bottom: 14px; }
+.link-btn { display: block; margin: 16px auto 0; padding: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.875rem; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.locked { margin: 0; text-align: center; font-size: 1.15rem; }
+#emailVal { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
+#editSheet div.row { cursor: default; }

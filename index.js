@@ -99,8 +99,8 @@
     { k: 'avatar_url', label: 'Photo', q: 'Add a link to your photo', type: 'url' },
     { k: 'cover_url', label: 'Cover', q: 'Add a link to your cover', type: 'url' },
     { k: 'bio', label: 'Bio', q: 'Describe yourself in a line', type: 'bio', max: 120 },
-    { k: 'home_address', label: 'Home', q: 'Where do you live?', type: 'text', max: 120 },
-    { k: 'work_address', label: 'Work', q: 'Where do you work?', type: 'text', max: 120 },
+    { k: 'home_address', label: 'Home', q: 'Where do you live?', type: 'address', max: 120 },
+    { k: 'work_address', label: 'Work', q: 'Where do you work?', type: 'address', max: 120 },
   ];
   const GROUPS = [
     ['About you', ['nickname', 'legal_name', 'birthday', 'pronouns', 'gender', 'sex', 'religion', 'languages']],
@@ -233,6 +233,7 @@
   let readValue = null;
   let saving = false;
   let loadFailed = false;
+  let addressSubmit = null;
 
   const note = (node, text) => {
     node.textContent = text || '';
@@ -273,6 +274,399 @@
     });
   }
 
+  const ALL_CODES = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
+  const CITIZEN_CODES = 'AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PS PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VN VU WS XK YE ZA ZM ZW'.split(' ');
+  const GEO = 'https://cdn.jsdelivr.net/npm/country-state-city@3.2.1/lib/assets/';
+  const regionNames = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
+  const countryName = (code) => (regionNames && regionNames.of(code)) || code;
+  const flag = (code) => String.fromCodePoint(...Array.from(code, (c) => 127397 + c.charCodeAt(0)));
+  const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const countryOpts = (codes) => codes
+    .map((c) => ({ value: c, text: countryName(c), label: flag(c) + '  ' + countryName(c) }))
+    .sort((a, b) => a.text.localeCompare(b.text));
+  const day = (time) => new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const lockedUntil = (k) => {
+    const next = account && account[k + '_next'];
+    return next && Date.parse(next) > Date.now() ? next : null;
+  };
+
+  let account = null;
+  let viewSeq = 0;
+  const geoCache = {};
+
+  async function accountCall(action, extra) {
+    if (!sb) return { error: 'offline' };
+    const { data, error } = await sb.functions.invoke('authosca-account', { body: { action, ...extra } });
+    if (error) {
+      let msg = "Couldn't reach the server. Try again.";
+      try {
+        const j = await error.context.json();
+        if (j && j.error) msg = j.error;
+      } catch (_) {}
+      return { error: msg };
+    }
+    return data || {};
+  }
+
+  function paintAccount() {
+    $('emailVal').textContent = (user && user.email) || 'Not shared';
+    ['phone', 'citizenship'].forEach((k) => {
+      const { btn, val } = rows[k];
+      const value = account && account[k];
+      let text = '';
+      if (value && k === 'citizenship') text = flag(value) + ' ' + countryName(value);
+      else if (value) {
+        const lib = window.libphonenumber;
+        const parsed = lib && lib.parsePhoneNumberFromString(value);
+        text = parsed ? parsed.formatInternational() : value;
+      }
+      btn.disabled = !profile || !account;
+      val.textContent = account ? text || 'Add' : account === false ? 'Unavailable' : '';
+      val.classList.toggle('empty', !text);
+    });
+  }
+
+  async function loadAccount() {
+    if (!user) return;
+    const uid = user.id;
+    const d = await accountCall('get').catch(() => ({ error: 'offline' }));
+    if (!user || user.id !== uid) return;
+    if (d.account) account = d.account;
+    else if (!account) account = false;
+    paintAccount();
+  }
+
+  async function saveAccount(k, value) {
+    if (saving || !user || !account) return;
+    const uid = user.id;
+    saving = true;
+    askBody.inert = true;
+    askSave.disabled = true;
+    note(askMsg, '');
+    const d = await accountCall('set_' + k, { value });
+    saving = false;
+    askBody.inert = false;
+    if (!user || user.id !== uid) return;
+    if (!d.account) {
+      if (field === k) {
+        note(askMsg, d.error || "Couldn't save. Try again.");
+        askSave.disabled = false;
+      }
+      return;
+    }
+    account = d.account;
+    paintList();
+    $('infoLive').textContent = (k === 'phone' ? 'Phone' : 'Citizenship') + ' saved.';
+    if (field === k) goBack();
+  }
+
+  function picker(opts, selected, label, onPick) {
+    const wrap = el('div', 'pick');
+    const search = el('input', 'in');
+    search.type = 'search';
+    search.placeholder = 'Search';
+    search.autocomplete = 'off';
+    search.setAttribute('aria-label', label);
+    const list = el('div', 'grp');
+    const paint = () => {
+      const q = fold(search.value.trim());
+      const found = opts.filter((o) => fold(o.text).includes(q));
+      const items = found.slice(0, 250).map((o) => {
+        const b = el('button', 'row opt', o.label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(o.value === selected));
+        b.addEventListener('click', () => onPick(o));
+        return b;
+      });
+      if (found.length > 250) items.push(el('div', 'row opt', 'Type to see more'));
+      list.replaceChildren(...(items.length ? items : [el('div', 'row opt', 'No match')]));
+    };
+    search.addEventListener('input', paint);
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    paint();
+    wrap.append(search, list);
+    return wrap;
+  }
+
+  function removeLink(label, k) {
+    const b = el('button', 'link-btn', label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (window.confirm('Remove it? The 7-day limit still applies before you can add a new one.')) saveAccount(k, '');
+    });
+    return b;
+  }
+
+  function openAsk(title, hint) {
+    $('askTitle').textContent = title;
+    $('askHint').textContent = hint;
+    $('editBody').scrollTop = 0;
+    askBody.replaceChildren();
+    askBody.inert = false;
+    note(askMsg, '');
+    askSave.hidden = true;
+    askSave.disabled = true;
+  }
+
+  function showCitizenship() {
+    const value = account.citizenship || '';
+    const until = lockedUntil('citizenship');
+    openAsk('What is your citizenship?', until ? 'You can change this again on ' + day(until) + '.' : 'You can change this once every 7 days.');
+    if (until) {
+      if (value) askBody.append(el('p', 'locked', flag(value) + '  ' + countryName(value)), removeLink('Remove citizenship', 'citizenship'));
+    } else {
+      askBody.append(picker(countryOpts(CITIZEN_CODES), value, 'Search countries', (o) => {
+        if (o.value === value) goBack();
+        else if (window.confirm('Set citizenship to ' + o.text + '? You can\u2019t change it again for 7 days.')) saveAccount('citizenship', o.value);
+      }));
+      if (value) askBody.append(removeLink('Remove citizenship', 'citizenship'));
+    }
+    $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
+  }
+
+  function showPhone() {
+    const lib = window.libphonenumber;
+    const value = account.phone || '';
+    const until = lockedUntil('phone');
+    openAsk('What is your phone number?', until ? 'You can change this again on ' + day(until) + '.' : 'You can change this once every 7 days.');
+    const saved = lib && value ? lib.parsePhoneNumberFromString(value) : null;
+    if (until || !lib) {
+      if (!lib) note(askMsg, 'Phone tools did not load. Reload and try again.');
+      if (value) askBody.append(el('p', 'locked', saved ? saved.formatInternational() : value), removeLink('Remove phone', 'phone'));
+      $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
+      return;
+    }
+    const codes = lib.getCountries().filter((c) => ALL_CODES.includes(c));
+    const locale = (navigator.language || '').split('-')[1];
+    let region = [saved && saved.country, account.citizenship, locale && locale.toUpperCase(), 'PH'].find((c) => codes.includes(c));
+    const select = el('select', 'in');
+    select.setAttribute('aria-label', 'Country code');
+    countryOpts(codes).forEach((o) => {
+      const item = el('option', null, o.label + ' +' + lib.getCountryCallingCode(o.value));
+      item.value = o.value;
+      select.appendChild(item);
+    });
+    select.value = region;
+    const input = el('input', 'in');
+    input.type = 'tel';
+    input.inputMode = 'tel';
+    input.autocomplete = 'off';
+    input.maxLength = 24;
+    input.setAttribute('aria-labelledby', 'askTitle');
+    input.value = saved ? saved.formatNational() : '';
+    let parsed = saved;
+    const check = () => {
+      parsed = lib.parsePhoneNumberFromString(input.value, region);
+      const ok = !!parsed && parsed.isValid();
+      note(askMsg, input.value && !ok ? 'Enter a complete, valid number.' : '');
+      askSave.disabled = saving || !ok || parsed.number === value;
+    };
+    const format = (e) => {
+      const atEnd = input.selectionStart === input.value.length;
+      const clean = input.value.replace(/[^\d+ ()-]/g, '').replace(/(?!^)\+/g, '');
+      const erasing = e && e.inputType && e.inputType.startsWith('delete');
+      input.value = atEnd && !erasing ? new lib.AsYouType(region).input(clean.replace(/[^\d+]/g, '')) : clean;
+      const typed = lib.parsePhoneNumberFromString(input.value, region);
+      if (input.value.startsWith('+') && typed && codes.includes(typed.country)) {
+        region = typed.country;
+        select.value = region;
+      }
+      check();
+    };
+    input.addEventListener('input', format);
+    select.addEventListener('change', () => {
+      region = select.value;
+      input.value = input.value.replace(/^\+\d+\s*/, '');
+      format();
+    });
+    readValue = () => (parsed && parsed.isValid() ? parsed.number : null);
+    askSave.hidden = false;
+    askBody.append(select, input);
+    if (value) askBody.append(removeLink('Remove phone', 'phone'));
+    input.focus({ preventScroll: true });
+  }
+
+  async function geo(file) {
+    if (!geoCache[file]) {
+      geoCache[file] = fetch(GEO + file).then((r) => {
+        if (!r.ok) throw new Error('geo');
+        return r.json();
+      }).catch((err) => {
+        delete geoCache[file];
+        throw err;
+      });
+    }
+    return geoCache[file];
+  }
+  const provincesOf = async (country) => (await geo('state.json'))
+    .map((s) => (Array.isArray(s) ? { name: s[0], isoCode: s[1], countryCode: s[2] } : s))
+    .filter((s) => s.countryCode === country)
+    .map((s) => ({ value: s.isoCode, text: s.name, label: s.name }));
+  const citiesOf = async (country, province) => [...new Set((await geo('city.json'))
+    .map((c) => (Array.isArray(c) ? c : [c.name, c.countryCode, c.stateCode]))
+    .filter((c) => c[1] === country && (!province || c[2] === province))
+    .map((c) => c[0]))]
+    .map((name) => ({ value: name, text: name, label: name }));
+
+  const addressPart = (s) => strip(String(s || '').replace(/&/g, 'and').replace(BLOCKED.home_address, ' '));
+
+  function showAddress(f) {
+    const slot = f.k === 'home_address' ? 'home' : 'work';
+    const stored = current(f.k);
+    const known = account && account[slot];
+    const parts = known && known.line === stored ? { ...known } : {};
+    const key = f.k;
+
+    const step = async (name) => {
+      const seq = ++viewSeq;
+      const alive = () => seq === viewSeq && field === key;
+      const titles = { country: 'Which country?', province: 'Which province or state?', city: 'Which city?', street: 'What is the street address?' };
+      openAsk(titles[name], stored ? 'Saved: ' + stored : 'Apps can ask for this.');
+
+      const trail = el('div', 'chips trail');
+      [['country', parts.country && flag(parts.country) + ' ' + countryName(parts.country)], ['province', parts.province], ['city', parts.city]].forEach(([to, text]) => {
+        if (to === name || !text) return;
+        const c = el('button', 'chip', text);
+        c.type = 'button';
+        c.addEventListener('click', () => step(to));
+        trail.appendChild(c);
+      });
+      if (trail.firstChild) askBody.appendChild(trail);
+
+      const typed = (label, max, initial, done) => {
+        const input = el('input', 'in');
+        input.type = 'text';
+        input.placeholder = label;
+        input.maxLength = max;
+        input.autocomplete = 'off';
+        input.setAttribute('aria-label', label);
+        input.value = initial || '';
+        guard(input, 'home_address');
+        input.addEventListener('input', done);
+        askBody.appendChild(input);
+        return input;
+      };
+
+      if (name === 'country') {
+        askBody.append(picker(countryOpts(ALL_CODES), parts.country, 'Search countries', (o) => {
+          if (o.value !== parts.country) Object.assign(parts, { province: '', provinceCode: '', city: '' });
+          parts.country = o.value;
+          step('province');
+        }));
+        if (stored) {
+          const clear = el('button', 'link-btn', 'Remove address');
+          clear.type = 'button';
+          clear.addEventListener('click', () => finish(''));
+          askBody.appendChild(clear);
+        }
+        return;
+      }
+
+      if (name === 'province' || name === 'city') {
+        const wait = el('p', 'set-msg', 'Loading\u2026');
+        askBody.appendChild(wait);
+        let opts = null;
+        try {
+          opts = name === 'province' ? await provincesOf(parts.country) : await citiesOf(parts.country, parts.provinceCode);
+        } catch (_) {}
+        if (!alive()) return;
+        wait.remove();
+        if (opts && !opts.length && name === 'province') {
+          Object.assign(parts, { province: '', provinceCode: '' });
+          step('city');
+          return;
+        }
+        if (opts && opts.length) {
+          askBody.appendChild(picker(opts, name === 'province' ? parts.provinceCode : parts.city, 'Search', (o) => {
+            if (name === 'province') {
+              if (o.value !== parts.provinceCode) parts.city = '';
+              parts.provinceCode = o.value;
+              parts.province = o.text;
+              step('city');
+            } else {
+              parts.city = o.value;
+              step('street');
+            }
+          }));
+        }
+        if (name === 'city' || !opts) {
+          const label = name === 'province' ? 'Province or state' : opts && opts.length ? 'Not listed? Type your city' : 'City';
+          const input = typed(label, 40, '', () => { next.disabled = !addressPart(input.value); });
+          const next = el('button', 'btn btn-primary', 'Next');
+          next.type = 'button';
+          next.disabled = true;
+          next.addEventListener('click', () => {
+            if (name === 'province') {
+              parts.province = addressPart(input.value);
+              parts.provinceCode = '';
+              step('city');
+            } else {
+              parts.city = addressPart(input.value);
+              step('street');
+            }
+          });
+          askBody.appendChild(next);
+        }
+        return;
+      }
+
+      const check = () => { askSave.disabled = saving || !addressPart(one.value); };
+      const one = typed('Street address 1', 60, parts.street1, check);
+      const two = typed('Street address 2 (optional)', 40, parts.street2, check);
+      askSave.hidden = false;
+      check();
+      readValue = () => {
+        parts.street1 = addressPart(one.value);
+        parts.street2 = addressPart(two.value);
+        return [parts.street1, parts.street2, parts.city, parts.province, countryName(parts.country)].map(addressPart).filter(Boolean).join(', ');
+      };
+      one.focus({ preventScroll: true });
+    };
+
+    const finish = async (line) => {
+      if (saving) return;
+      if (clen(line) > 120) {
+        note(askMsg, 'This address is too long. Shorten the street lines.');
+        return;
+      }
+      if (account) {
+        saving = true;
+        askSave.disabled = true;
+        askBody.inert = true;
+        const d = await accountCall('set_address', { slot, value: line ? { ...parts, line } : null });
+        saving = false;
+        askBody.inert = false;
+        if (field !== key) return;
+        if (!d.account) {
+          note(askMsg, d.error || "Couldn't save. Try again.");
+          askSave.disabled = false;
+          return;
+        }
+        account = d.account;
+      }
+      saveField(key, line);
+    };
+
+    addressSubmit = () => finish(readValue());
+    step(parts.country ? 'street' : 'country');
+    $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
+  }
+
+  function buildAccountRows() {
+    const btn = el('button', 'row');
+    btn.type = 'button';
+    btn.disabled = true;
+    const val = el('span', 'row-val');
+    btn.append(el('span', null, 'Citizenship'), val);
+    rows.birthday.btn.after(btn);
+    rows.citizenship = { btn, val };
+    rows.phone = { btn: $('phoneBtn'), val: $('phoneVal') };
+    ['phone', 'citizenship'].forEach((k) => rows[k].btn.addEventListener('click', () => {
+      pushSheet({ sheet: 'edit', field: k });
+      showField(k);
+    }));
+  }
+
   function paintList() {
     FORM.forEach((f) => {
       const { btn, val } = rows[f.k];
@@ -281,6 +675,7 @@
       val.textContent = profile ? text || 'Add' : '';
       val.classList.toggle('empty', !text);
     });
+    paintAccount();
     $('exportBtn').disabled = !profile || saving;
     $('importBtn').disabled = !profile || saving;
     const msg = $('infoMsg');
@@ -303,7 +698,23 @@
       return;
     }
 
+    viewSeq++;
+    addressSubmit = null;
+    if (field === 'phone' || field === 'citizenship') {
+      if (!account) {
+        showField(null);
+        return;
+      }
+      if (field === 'phone') showPhone();
+      else showCitizenship();
+      return;
+    }
+
     const f = byKey(field);
+    if (f.type === 'address') {
+      showAddress(f);
+      return;
+    }
     const start = current(f.k);
     const hint = f.k === 'birthday' ? 'Apps can ask for this or your age.' : 'Apps can ask for this.';
     const hintNode = $('askHint');
@@ -440,7 +851,12 @@
 
   askView.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (field && !askSave.hidden && !askSave.disabled) saveField(field, readValue());
+    if (!field || askSave.hidden || askSave.disabled) return;
+    if (addressSubmit) addressSubmit();
+    else if (field === 'phone') {
+      const number = readValue();
+      if (number && window.confirm('Save ' + number + '? You can\u2019t change it again for 7 days.')) saveAccount('phone', number);
+    } else saveField(field, readValue());
   });
 
   async function loadProfile() {
@@ -452,6 +868,7 @@
     if (!d.error) profile = d.profile || {};
     paintList();
     paintHeader();
+    loadAccount();
   }
 
   let devices = null;
@@ -1202,6 +1619,7 @@
     const meta = user.user_metadata || {};
     oauthAvatar = meta.avatar_url || meta.picture || null;
     profile = null;
+    account = null;
     devices = null;
     openDevices.clear();
     paintDevices(false);
@@ -1256,6 +1674,7 @@
       showSheet(null);
       user = null;
       profile = null;
+      account = null;
       stopPolling();
       resetActivity();
       hideSplash();
@@ -1299,6 +1718,7 @@
   });
 
   buildList();
+  buildAccountRows();
 
   if (sb) {
     sb.auth.onAuthStateChange((_event, session) => apply(session));
