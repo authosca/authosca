@@ -509,7 +509,7 @@
       const w = video.videoWidth;
       const h = video.videoHeight;
       if (!w || !h) return false;
-      const s = Math.min(w, h) / (kind === 'face' ? 1 : 2);
+      const s = Math.min(w, h) / (kind === 'face' ? 1 : 3);
       workCtx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
       smallCtx.drawImage(work, 0, 0, 96, 96);
       return true;
@@ -628,9 +628,9 @@
       if (stats.light < 60) return { tip: 'Move to light area' };
       if (stats.light > 232 || stats.glare > 0.1) return { tip: 'Avoid glare' };
       if (stats.skin < 0.6) return { tip: 'Fill the oval with your fingertip' };
-      if (stats.moved > 10) return { tip: 'Hold still' };
+      if (stats.moved > 16) return { tip: 'Hold still' };
       const found = ridges();
-      if (found.energy < 2.2) return { tip: 'Blurry, move back slightly' };
+      if (found.energy < 2.2) return { tip: 'Move finger farther' };
       if (found.coherence < 0.3) return { tip: 'Show your ridges to the camera' };
       return { sample: found };
     }
