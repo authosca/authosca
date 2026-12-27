@@ -523,3 +523,6 @@ div.row { cursor: default; }
 .scan-tip:empty { display: none; }
 #scanDelete[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { #scanSheet, #scanSheet.open { transition-duration: 0.01s; transition-delay: 0s; } }
+.phone { position: relative; }
+.phone-flag { position: absolute; left: 14px; top: 50%; translate: 0 -50%; font-size: 1.25rem; line-height: 1; pointer-events: none; }
+.phone.has-flag .in { padding-left: 48px; }

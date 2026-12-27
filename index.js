@@ -891,52 +891,46 @@
       $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
       return;
     }
-    const codes = lib.getCountries().filter((c) => ALL_CODES.includes(c));
-    const locale = (navigator.language || '').split('-')[1];
-    let region = [saved && saved.country, account.citizenship, locale && locale.toUpperCase(), 'PH'].find((c) => codes.includes(c));
-    const select = el('select', 'in');
-    select.setAttribute('aria-label', 'Country code');
-    countryOpts(codes).forEach((o) => {
-      const item = el('option', null, o.label + ' +' + lib.getCountryCallingCode(o.value));
-      item.value = o.value;
-      select.appendChild(item);
-    });
-    select.value = region;
+    const box = el('div', 'phone');
+    const mark = el('span', 'phone-flag');
+    mark.setAttribute('role', 'img');
     const input = el('input', 'in');
     input.type = 'tel';
     input.inputMode = 'tel';
     input.autocomplete = 'off';
     input.maxLength = 24;
+    input.placeholder = '+63';
     input.setAttribute('aria-labelledby', 'askTitle');
-    input.value = saved ? saved.formatNational() : '';
+    input.value = saved ? saved.formatInternational() : value;
     let parsed = saved;
     const check = () => {
-      parsed = lib.parsePhoneNumberFromString(input.value, region);
+      const typer = new lib.AsYouType();
+      typer.input(input.value);
+      parsed = lib.parsePhoneNumberFromString(input.value);
+      const country = (parsed && parsed.country) || typer.getCountry();
+      const known = ALL_CODES.includes(country);
+      mark.textContent = known ? flag(country) : '';
+      mark.setAttribute('aria-label', known ? countryName(country) : '');
+      box.classList.toggle('has-flag', known);
       const ok = !!parsed && parsed.isValid();
-      note(askMsg, input.value && !ok ? 'Enter a complete, valid number.' : '');
+      note(askMsg, input.value && !ok ? 'Enter a complete number with its country code.' : '');
       askSave.disabled = saving || (input.value ? !ok || parsed.number === value : !value);
     };
     const format = (e) => {
       const atEnd = input.selectionStart === input.value.length;
-      const clean = input.value.replace(/[^\d+ ()-]/g, '').replace(/(?!^)\+/g, '');
       const erasing = e && e.inputType && e.inputType.startsWith('delete');
-      input.value = atEnd && !erasing ? new lib.AsYouType(region).input(clean.replace(/[^\d+]/g, '')) : clean;
-      const typed = lib.parsePhoneNumberFromString(input.value, region);
-      if (input.value.startsWith('+') && typed && codes.includes(typed.country)) {
-        region = typed.country;
-        select.value = region;
-      }
+      const clean = input.value.replace(/[^\d+ ()-]/g, '').replace(/(?!^)\+/g, '');
+      const digits = clean.replace(/\D/g, '');
+      if (atEnd && !erasing) input.value = digits ? new lib.AsYouType().input('+' + digits) : clean.startsWith('+') ? '+' : '';
+      else input.value = digits && !clean.startsWith('+') ? '+' + clean : clean;
       check();
     };
     input.addEventListener('input', format);
-    select.addEventListener('change', () => {
-      region = select.value;
-      input.value = input.value.replace(/^\+\d+\s*/, '');
-      format();
-    });
     readValue = () => (!input.value ? '' : parsed && parsed.isValid() ? parsed.number : null);
     askSave.hidden = false;
-    askBody.append(select, input);
+    box.append(mark, input);
+    askBody.append(box);
+    check();
     input.focus({ preventScroll: true });
   }
 
