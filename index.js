@@ -324,6 +324,8 @@
     let api = null;
     let saved = null;
     let twoStep = {};
+    let viewing = {};
+    const flipped = {};
     let pass = null;
     let source = video;
     let checking = 0;
@@ -353,7 +355,7 @@
         $(k + 'Btn').disabled = !saved;
         const toggle = $(k + 'Switch');
         toggle.disabled = !saved;
-        toggle.setAttribute('aria-checked', String(!!twoStep[k]));
+        toggle.setAttribute('aria-checked', String(k in flipped ? flipped[k] : !!twoStep[k]));
       });
       const row = $('identityBtn');
       const val = row.querySelector('.row-val');
@@ -407,6 +409,9 @@
       stop();
       saved = null;
       twoStep = {};
+      viewing = {};
+      delete flipped.finger;
+      delete flipped.face;
       pass = null;
       busy = false;
       paintRows();
@@ -478,14 +483,11 @@
     async function erase(kind) {
       if (busy) return;
       const restart = kind === 'face' ? showFace : showFinger;
-      if (!ui[kind].remove.dataset.discard && twoStep[kind]) {
-        fail(kind, 'Turn off 2SIV first.');
-        return;
-      }
       if (ui[kind].remove.dataset.discard) {
         restart();
         return;
       }
+      if (!await allow(kind)) return;
       if (!window.confirm('Delete your ' + NAMES[kind] + '?')) return;
       lock(kind);
       const at = session;
@@ -512,9 +514,8 @@
       setButtons('finger', label, run, discard || !!(saved && saved.finger));
     }
 
-    function redoFinger() {
-      if (twoStep.finger) fail('finger', 'Turn off 2SIV first.');
-      else showFingerStart();
+    async function redoFinger() {
+      if (await allow('finger')) showFingerStart();
     }
 
     function fingerSaved(still) {
@@ -652,9 +653,8 @@
       setButtons('face', label, run, discard || (!live && !!(saved && saved.face)));
     }
 
-    function redoFace() {
-      if (twoStep.face) fail('face', 'Turn off 2SIV first.');
-      else start();
+    async function redoFace() {
+      if (await allow('face')) start();
     }
 
     function faceSaved(still) {
@@ -864,11 +864,27 @@
       return { v: 1, points };
     }
 
-    const distance = (a, b) => {
-      let sum = 0;
-      for (let i = 0; i < a.length; i += 3) sum += (a[i] - b[i]) ** 2 + (a[i + 1] - b[i + 1]) ** 2;
-      return Math.sqrt(sum / (a.length / 3));
-    };
+    const RIGID = [10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 33, 133, 362, 263, 234, 454, 127, 356, 93, 323, 132, 361, 58, 288, 172, 397, 152, 70, 300, 105, 334, 129, 358, 98, 327];
+
+    function aligned(points) {
+      const at = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
+      const minus = (a, b) => a.map((v, i) => v - b[i]);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
+      const side = minus(at(454), at(234));
+      const x = unit(side);
+      const down = minus(at(152), at(10));
+      const y = unit(minus(down, x.map((v) => v * dot(down, x))));
+      const scale = 1000 / (Math.hypot(...side) || 1);
+      const flat = RIGID.map((i) => [dot(at(i), x) * scale, dot(at(i), y) * scale]);
+      const mid = [0, 1].map((a) => flat.reduce((s, p) => s + p[a], 0) / flat.length);
+      return flat.map((p) => [p[0] - mid[0], p[1] - mid[1]]);
+    }
+
+    function distance(a, b) {
+      const q = aligned(b);
+      return Math.sqrt(aligned(a).reduce((s, p, i) => s + (p[0] - q[i][0]) ** 2 + (p[1] - q[i][1]) ** 2, 0) / q.length);
+    }
 
     function finishScan(step, data) {
       stopCamera();
@@ -983,6 +999,7 @@
     async function check(purpose, kind) {
       if (finish) return false;
       const who = owner;
+      viewing = {};
       const d = await request('check_start', { purpose, kind });
       if (who !== owner || finish || !d.needs) return false;
       if (!d.needs.length) return d;
@@ -1027,6 +1044,22 @@
       return (await done) ? d : false;
     }
 
+    const allowed = (kind) => !twoStep[kind] || viewing[kind] > Date.now();
+
+    async function allow(kind) {
+      if (allowed(kind)) return true;
+      const d = await check('view', kind);
+      if (!d) return false;
+      if (d.needs.length) viewing[kind] = Date.now() + d.ttl - 5000;
+      return true;
+    }
+
+    async function open(kind) {
+      if (!saved || finish) return false;
+      delete viewing[kind];
+      return allow(kind);
+    }
+
     async function approve(id) {
       if (!saved) await refresh();
       if (!twoStep.finger && !twoStep.face) return true;
@@ -1038,22 +1071,20 @@
     }
 
     async function flip(kind) {
-      if (busy || finish || !saved) return;
+      if (kind in flipped || finish || !saved) return;
       if (!saved[kind]) {
         $(kind + 'Btn').click();
         return;
       }
-      busy = true;
       const who = owner;
       const on = !twoStep[kind];
-      if (on || await check('off', kind)) {
-        const d = await request('two_step', { kind, on });
-        if (who === owner) {
-          pass = null;
-          take(d);
-        }
-      }
-      if (who === owner) busy = false;
+      flipped[kind] = on;
+      paintRows();
+      const d = on || await check('off', kind) ? await request('two_step', { kind, on }) : {};
+      if (who !== owner) return;
+      delete flipped[kind];
+      pass = null;
+      if (!take(d)) paintRows();
     }
 
     ['finger', 'face'].forEach((k) => {
@@ -1074,7 +1105,12 @@
       reset,
       showFinger,
       showFace,
-      stop,
+      leave: () => {
+        viewing = {};
+        stop();
+      },
+      open,
+      allowed,
       approve,
       cancel: () => {
         if (!finish) return false;
@@ -1874,7 +1910,7 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
-    if (last === 'finger' || last === 'face') prints.stop();
+    if (last === 'finger' || last === 'face') prints.leave();
     if (name === 'finger') prints.showFinger();
     else if (name === 'face') prints.showFace();
     Object.keys(sheets).forEach((k) => {
@@ -1916,8 +1952,8 @@
   scrim.addEventListener('click', closeSheet);
   $('setProfile').addEventListener('click', () => openSheet('edit'));
   $('identityBtn').addEventListener('click', () => openSheet('identity'));
-  $('fingerBtn').addEventListener('click', () => openSheet('finger'));
-  $('faceBtn').addEventListener('click', () => openSheet('face'));
+  $('fingerBtn').addEventListener('click', async () => { if (await prints.open('finger') && openName === 'identity') openSheet('finger'); });
+  $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => openSheet('providers'));
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
@@ -1933,6 +1969,11 @@
     goingBack = false;
     dropStaleState();
     const state = (user && ownState()) || {};
+    prints.cancel();
+    if ((state.sheet === 'finger' || state.sheet === 'face') && !prints.allowed(state.sheet)) {
+      goBack();
+      return;
+    }
     showSheet(state.sheet || null);
     showField(state.sheet === 'edit' ? state.field : null);
   });
