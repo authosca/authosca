@@ -311,7 +311,7 @@
     const NEEDED = 14;
     const KINDS = {
       face: { title: 'Faceprint', row: 'facePrintBtn', facing: 'user', intro: 'A 3D mesh of your face.' },
-      finger: { title: 'Fingerprint', row: 'fingerPrintBtn', facing: 'environment', intro: 'A 3D surface of your fingertip.' },
+      finger: { title: 'Fingerprint', row: 'fingerPrintBtn', facing: 'user', intro: 'A 3D surface of your fingertip.' },
     };
 
     const video = $('scanVideo');
@@ -409,7 +409,6 @@
       action = run;
       remove.hidden = !(mode === 'idle' || mode === 'saved') || !(saved && saved[kind]);
       remove.disabled = false;
-      remove.textContent = 'Delete';
     }
 
     async function show(next) {
@@ -470,7 +469,7 @@
       try {
         media = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: { facingMode: { ideal: KINDS[kind].facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: KINDS[kind].facing }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         });
       } catch (err) {
         if (at !== session) return;
@@ -490,10 +489,6 @@
         if (kind === 'face') {
           say('Loading scanner');
           await loadLandmarker();
-        } else {
-          const track = media.getVideoTracks()[0];
-          const can = track.getCapabilities ? track.getCapabilities() : {};
-          if (can.torch) await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
         }
       } catch (_) {
         if (at !== session) return;
@@ -510,7 +505,7 @@
       const w = video.videoWidth;
       const h = video.videoHeight;
       if (!w || !h) return false;
-      const s = Math.min(w, h);
+      const s = Math.min(w, h) / (kind === 'face' ? 1 : 2);
       workCtx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
       smallCtx.drawImage(work, 0, 0, 96, 96);
       return true;
@@ -695,7 +690,6 @@
           setMode('review', 'Save', save);
           result = data;
           remove.hidden = false;
-          remove.textContent = 'Retake';
           return;
         }
       } else if (check) {
@@ -788,7 +782,7 @@
     async function erase() {
       if (busy) return;
       if (view.dataset.mode === 'review') {
-        start();
+        show(kind);
         return;
       }
       if (!window.confirm('Delete your ' + KINDS[kind].title + '?')) return;
