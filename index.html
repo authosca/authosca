@@ -164,8 +164,8 @@
       <div class="sheet-body">
         <div class="ask">
           <h3>Identity</h3>
-          <p class="ask-hint">Verify both to complete your identity. Apps can’t access either one.</p>
-          <div class="grp"><button class="row" id="fingerBtn" type="button" disabled><span>Fingerprint</span><span class="row-val"></span></button><button class="row" id="faceBtn" type="button" disabled><span>Faceprint</span><span class="row-val"></span></button></div>
+          <p class="ask-hint">Switch on 2SIV, 2-step identity verification, to check it’s you before an app gets access.</p>
+          <div class="grp"><div class="siv-row"><button class="siv-open" id="fingerBtn" type="button" disabled><span>Fingerprint</span><span class="siv-desc" id="fingerDesc">Asks for your fingerprint or screen lock before an app gets access.</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><button class="switch" id="fingerSwitch" type="button" role="switch" aria-checked="false" aria-label="2SIV with fingerprint" aria-describedby="fingerDesc" disabled></button></div><div class="siv-row"><button class="siv-open" id="faceBtn" type="button" disabled><span>Faceprint</span><span class="siv-desc" id="faceDesc">Asks for a quick face scan before an app gets access.</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button><button class="switch" id="faceSwitch" type="button" role="switch" aria-checked="false" aria-label="2SIV with faceprint" aria-describedby="faceDesc" disabled></button></div></div>
         </div>
       </div>
     </section>
@@ -179,7 +179,6 @@
           <h3>Fingerprint</h3>
           <p class="ask-hint">Uses your device’s screen lock. Your fingerprint never leaves this device, and your device may offer face or PIN instead.</p>
           <ol class="grp steps" id="fingerSteps"></ol>
-          <p class="set-msg steps-tip" id="fingerTip" role="status"></p>
           <p class="set-msg err" id="fingerMsg" role="alert" hidden></p>
           <div class="ask-actions">
             <button class="btn btn-primary" id="fingerMain" type="button"></button>
@@ -198,9 +197,8 @@
           <h3>Faceprint</h3>
           <p class="ask-hint">A 3D map of your face, encrypted and saved to your account. Take off glasses, hats and masks first.</p>
           <ol class="grp steps" id="faceSteps"></ol>
-          <div class="scan-view" id="scanView">
+          <div class="scan-view" id="scanView" hidden>
             <video id="scanVideo" autoplay muted playsinline></video>
-            <canvas id="scanMesh" width="1080" height="1080" role="img" aria-label="3D preview of your face"></canvas>
             <span class="scan-guide" aria-hidden="true"></span>
             <p class="scan-tip" id="scanTip" role="status"></p>
           </div>
@@ -251,6 +249,18 @@
 
   <div class="ask-layer" id="askLayer" role="alertdialog" aria-modal="true" aria-label="Auth request" inert>
     <div class="stack" id="reqStack"></div>
+  </div>
+
+  <div class="siv" id="siv" role="dialog" aria-modal="true" aria-label="2-step identity verification" inert>
+    <div class="siv-notch">
+      <svg class="siv-shape" viewBox="36 6 168 94" aria-hidden="true"><path class="siv-fill" d="M36.4 100A34 34 0 0 0 70.2 62.8A50 50 0 1 1 169.8 62.8A34 34 0 0 0 203.6 100Z"/><path class="siv-edge" d="M36.4 100A34 34 0 0 0 70.2 62.8A50 50 0 1 1 169.8 62.8A34 34 0 0 0 203.6 100"/></svg>
+      <div class="siv-icons">
+        <button class="siv-icon" id="sivFace" type="button" aria-label="Verify with face"><svg stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5v1M15 9.5v1M9 15a4 4 0 0 0 6 0"/></svg></button>
+        <button class="siv-icon" id="sivFinger" type="button" aria-label="Verify with fingerprint"><svg stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a8 8 0 0 1 14 0M4 13a8 8 0 0 1 .5-2.500M8 20c.8-2 1-4 1-7a3 3 0 0 1 6 0c0 2 0 3-.3 4.500M12 13c0 3-.5 6-1.500 8M19.500 11c.5 2 .5 5-.5 8M15.500 20l.4-1"/></svg></button>
+      </div>
+    </div>
+    <video id="sivVideo" autoplay muted playsinline></video>
+    <p class="sr" id="sivLive" role="status"></p>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>

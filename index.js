@@ -307,7 +307,6 @@
     };
 
     const video = $('scanVideo');
-    const mesh = $('scanMesh');
     const view = $('scanView');
     const tip = $('scanTip');
     const ui = {};
@@ -324,14 +323,17 @@
 
     let api = null;
     let saved = null;
+    let twoStep = {};
+    let pass = null;
+    let source = video;
+    let checking = 0;
+    let finish = null;
     let owner = 0;
     let session = 0;
     let stream = null;
     let loop = null;
-    let spin = null;
     let landmarker = null;
     let library = null;
-    let edges = [];
     let samples = [];
     let previous = null;
     let covered = 0;
@@ -340,8 +342,6 @@
     let options = null;
     let credentialId = null;
     let busy = false;
-    let yaw = 0;
-    let drag = null;
 
     const say = (text) => { if (tip.textContent !== text) tip.textContent = text; };
     const fail = (kind, text) => note(ui[kind].msg, text);
@@ -350,12 +350,10 @@
 
     function paintRows() {
       ['finger', 'face'].forEach((k) => {
-        const btn = $(k + 'Btn');
-        const val = btn.querySelector('.row-val');
-        const has = !!(saved && saved[k]);
-        btn.disabled = !saved;
-        val.textContent = saved ? (has ? 'Saved' : 'Verify') : saved === false ? 'Unavailable' : '';
-        val.classList.toggle('empty', !has);
+        $(k + 'Btn').disabled = !saved;
+        const toggle = $(k + 'Switch');
+        toggle.disabled = !saved;
+        toggle.setAttribute('aria-checked', String(!!twoStep[k]));
       });
       const row = $('identityBtn');
       const val = row.querySelector('.row-val');
@@ -365,13 +363,21 @@
       val.classList.toggle('empty', !done);
     }
 
+    function take(d) {
+      if (!d.prints) return false;
+      saved = d.prints;
+      twoStep = d.twoStep || {};
+      paintRows();
+      return true;
+    }
+
     async function refresh() {
       if (!api) return;
       const at = owner;
       const d = await request('list');
       if (at !== owner) return;
-      if (d.prints) saved = d.prints;
-      else if (!saved) saved = false;
+      if (take(d)) return;
+      if (!saved) saved = false;
       paintRows();
     }
 
@@ -389,7 +395,6 @@
     function stop() {
       session++;
       stopCamera();
-      cancelAnimationFrame(spin);
       first = null;
       result = null;
       options = null;
@@ -398,19 +403,37 @@
 
     function reset() {
       owner++;
+      cancelCheck();
       stop();
       saved = null;
+      twoStep = {};
+      pass = null;
       busy = false;
       paintRows();
     }
 
-    function paintSteps(kind, at) {
-      ui[kind].list.replaceChildren(...STEPS[kind].map((text, i) => {
-        const item = el('li', 'row opt step' + (i < at ? ' done' : ''));
+    function paintSteps(kind, at, still) {
+      const list = ui[kind].list;
+      if (!list.firstChild) {
+        list.append(...STEPS[kind].concat('Complete').map((text, i) => {
+          const item = el('li', 'step' + (i === 3 ? ' total' : ''));
+          item.append(el('span', 'step-n', i === 3 ? '\u2713' : String(i + 1)), el('span', null, text));
+          return item;
+        }));
+      }
+      list.classList.toggle('still', !!still);
+      list.classList.toggle('complete', at === 3);
+      [...list.children].forEach((item, i) => {
+        if (i === 3) {
+          item.setAttribute('aria-hidden', String(at !== 3));
+          return;
+        }
+        item.classList.toggle('done', i < at);
+        item.setAttribute('aria-hidden', String(at === 3));
         if (i === at) item.setAttribute('aria-current', 'step');
-        item.append(el('span', 'step-n', i < at ? '\u2713' : String(i + 1)), el('span', null, text));
-        return item;
-      }));
+        else item.removeAttribute('aria-current');
+        item.firstChild.textContent = i < at ? '\u2713' : String(i + 1);
+      });
     }
 
     function setButtons(kind, label, run, trash) {
@@ -441,10 +464,7 @@
       const d = await request('set', { kind, ...extra });
       if (who !== owner) return;
       busy = false;
-      if (d.prints) {
-        saved = d.prints;
-        paintRows();
-      }
+      take(d);
       if (at !== session) return;
       if (d.prints) {
         if (kind === 'face') faceSaved();
@@ -458,6 +478,10 @@
     async function erase(kind) {
       if (busy) return;
       const restart = kind === 'face' ? showFace : showFinger;
+      if (!ui[kind].remove.dataset.discard && twoStep[kind]) {
+        fail(kind, 'Turn off 2SIV first.');
+        return;
+      }
       if (ui[kind].remove.dataset.discard) {
         restart();
         return;
@@ -469,34 +493,34 @@
       const d = await request('delete', { kind });
       if (who !== owner) return;
       busy = false;
-      if (d.prints) {
-        saved = d.prints;
-        paintRows();
-      }
+      take(d);
       if (at !== session) return;
       if (d.prints) restart();
       else {
         unlock(kind);
-        fail(kind, "Couldn't delete. Try again.");
+        fail(kind, reason(d, "Couldn't delete. Try again."));
       }
     }
 
     const b64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
     const descriptors = (list) => (list || []).map((c) => ({ ...c, id: bytes(c.id) }));
-    const fingerTip = (text) => note($('fingerTip'), text);
 
-    function fingerButtons(step, label, run, discard) {
-      paintSteps('finger', step);
+    function fingerButtons(step, label, run, discard, still) {
+      paintSteps('finger', step, still);
       ui.finger.remove.dataset.discard = discard ? '1' : '';
       setButtons('finger', label, run, discard || !!(saved && saved.finger));
     }
 
-    function fingerSaved() {
-      paintSteps('finger', 3);
-      fingerTip('Saved');
+    function redoFinger() {
+      if (twoStep.finger) fail('finger', 'Turn off 2SIV first.');
+      else showFingerStart();
+    }
+
+    function fingerSaved(still) {
+      paintSteps('finger', 3, still);
       ui.finger.remove.dataset.discard = '';
-      setButtons('finger', 'Redo', showFingerStart, true);
+      setButtons('finger', 'Redo', redoFinger, true);
     }
 
     async function prepareFinger() {
@@ -517,7 +541,6 @@
     async function showFingerStart() {
       stop();
       fail('finger', '');
-      fingerTip('');
       const at = session;
       const supported = window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
       if (at !== session) return;
@@ -532,15 +555,13 @@
     function showFinger() {
       stop();
       fail('finger', '');
-      fingerTip('');
-      if (saved && saved.finger) fingerSaved();
+      if (saved && saved.finger) fingerSaved(true);
       else showFingerStart();
     }
 
     async function register() {
       if (busy || !options) return;
       lock('finger');
-      fingerTip('Follow your device\u2019s prompt.');
       const at = session;
       let credential = null;
       try {
@@ -551,7 +572,6 @@
       } catch (_) {}
       busy = false;
       if (at !== session) return;
-      fingerTip('');
       if (!credential) {
         unlock('finger');
         fail('finger', 'Nothing was registered. Try again.');
@@ -584,7 +604,6 @@
     async function verify() {
       if (busy || !options) return;
       lock('finger');
-      fingerTip('Follow your device\u2019s prompt.');
       const at = session;
       let credential = null;
       try {
@@ -594,7 +613,6 @@
       } catch (_) {}
       busy = false;
       if (at !== session) return;
-      fingerTip('');
       if (!credential) {
         unlock('finger');
         fail('finger', 'Not verified. Try again.');
@@ -627,46 +645,36 @@
       fingerButtons(2, 'Save', () => store('finger', {}), true);
     }
 
-    function faceButtons(step, mode, label, run, discard) {
-      paintSteps('face', step);
-      view.dataset.mode = mode;
-      view.hidden = mode === 'off';
+    function faceButtons(step, label, run, discard, live, still) {
+      paintSteps('face', step, still);
+      view.hidden = !live;
       ui.face.remove.dataset.discard = discard ? '1' : '';
-      setButtons('face', label, run, discard || (mode !== 'live' && !!(saved && saved.face)));
+      setButtons('face', label, run, discard || (!live && !!(saved && saved.face)));
     }
 
-    function faceSaved() {
+    function redoFace() {
+      if (twoStep.face) fail('face', 'Turn off 2SIV first.');
+      else start();
+    }
+
+    function faceSaved(still) {
       first = null;
       result = null;
-      faceButtons(3, 'saved', 'Rescan', start, false);
-      say('Saved');
+      say('');
+      faceButtons(3, 'Redo', redoFace, false, false, still);
     }
 
-    async function showFace() {
+    function showFace() {
       stop();
-      const at = session;
       fail('face', '');
       say('');
-      if (!saved || !saved.face) {
-        faceButtons(0, 'off', 'Start scan', start, false);
-        return;
-      }
-      faceButtons(3, 'saved', 'Rescan', start, false);
-      mesh.getContext('2d').clearRect(0, 0, mesh.width, mesh.height);
-      const d = await request('get', { kind: 'face' });
-      if (at !== session) return;
-      if (d.print) {
-        await loadLibrary().catch(() => {});
-        if (at === session) preview(d.print);
-      } else fail('face', "Couldn't load your saved scan.");
+      if (saved && saved.face) faceSaved(true);
+      else faceButtons(0, 'Start scan', start, false);
     }
 
     function loadLibrary() {
       if (!library) {
-        library = import(CDN + '/vision_bundle.mjs').then((lib) => {
-          edges = lib.FaceLandmarker.FACE_LANDMARKS_TESSELATION;
-          return lib;
-        }).catch((err) => {
+        library = import(CDN + '/vision_bundle.mjs').catch((err) => {
           library = null;
           throw err;
         });
@@ -689,7 +697,7 @@
     function restartFace(step, message) {
       stopCamera();
       say('');
-      faceButtons(step, 'off', 'Try again', step ? confirmScan : start, !!step);
+      faceButtons(step, 'Try again', step ? confirmScan : start, !!step);
       fail('face', message);
     }
 
@@ -701,14 +709,13 @@
     function confirmScan() {
       session++;
       stopCamera();
-      cancelAnimationFrame(spin);
       scan(1);
     }
 
     async function scan(step) {
       const at = session;
       fail('face', '');
-      faceButtons(step, 'live', '', null, false);
+      faceButtons(step, '', null, false, true);
       say('Starting camera');
       let media;
       try {
@@ -738,11 +745,11 @@
     }
 
     function grab() {
-      const w = video.videoWidth;
-      const h = video.videoHeight;
+      const w = source.videoWidth;
+      const h = source.videoHeight;
       if (!w || !h) return false;
       const s = Math.min(w, h);
-      workCtx.drawImage(video, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
+      workCtx.drawImage(source, (w - s) / 2, (h - s) / 2, s, s, 0, 0, SIZE, SIZE);
       smallCtx.drawImage(work, 0, 0, 96, 96);
       return true;
     }
@@ -868,8 +875,7 @@
       say('');
       if (!step) {
         first = data;
-        preview(data);
-        faceButtons(1, 'review', 'Scan again', confirmScan, true);
+        faceButtons(1, 'Scan again', confirmScan, true);
         return;
       }
       if (distance(first.points, data.points) > FACE_MATCH) {
@@ -877,14 +883,14 @@
         return;
       }
       result = data;
-      preview(data);
-      faceButtons(2, 'review', 'Save', () => store('face', { first, second: result }), true);
+      faceButtons(2, 'Save', () => store('face', { first, second: result }), true);
     }
 
     function tick(at, step) {
       if (at !== session) return;
       let check = null;
       try {
+        source = video;
         if (grab()) check = checkFace(measure());
       } catch (_) {
         restartFace(step, 'The scan stopped. Try again.');
@@ -904,82 +910,162 @@
       loop = setTimeout(() => tick(at, step), 110);
     }
 
-    function detail(points) {
-      const nodes = [];
-      for (let i = 0; i < points.length; i += 3) nodes.push([points[i], points[i + 1], points[i + 2]]);
-      const lines = new Map();
-      const link = (a, b) => lines.set(a < b ? a * 10000 + b : b * 10000 + a, [a, b]);
-      const mids = new Map();
-      const mid = (a, b) => {
-        const key = a < b ? a * 10000 + b : b * 10000 + a;
-        if (!mids.has(key)) mids.set(key, nodes.push(nodes[a].map((v, i) => (v + nodes[b][i]) / 2)) - 1);
-        return mids.get(key);
-      };
-      for (let i = 0; i + 2 < edges.length; i += 3) {
-        const [a, b, c] = [edges[i].start, edges[i + 1].start, edges[i + 2].start];
-        const [ab, bc, ca] = [mid(a, b), mid(b, c), mid(c, a)];
-        [[a, ab], [ab, b], [b, bc], [bc, c], [c, ca], [ca, a], [ab, bc], [bc, ca], [ca, ab]].forEach(([x, y]) => link(x, y));
-      }
-      return { nodes, lines: [...lines.values()] };
+    const siv = $('siv');
+    const sivVideo = $('sivVideo');
+    const sivSay = (text) => { $('sivLive').textContent = text; };
+    const sivIcon = (kind) => $(kind === 'face' ? 'sivFace' : 'sivFinger');
+
+    function mark(kind, state) {
+      const icon = sivIcon(kind);
+      icon.dataset.state = state;
+      icon.style.setProperty('--fill', '0');
+      icon.disabled = state === 'done' || state === 'busy';
     }
 
-    function preview(data) {
-      cancelAnimationFrame(spin);
-      const ctx = mesh.getContext('2d');
-      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const model = detail(data.points);
-      const centre = [0, 1, 2].map((a) => {
-        const all = model.nodes.map((node) => node[a]);
-        return (Math.min(...all) + Math.max(...all)) / 2;
+    function cancelCheck(ok) {
+      if (!finish) return;
+      checking++;
+      stopCamera();
+      sivVideo.srcObject = null;
+      siv.classList.remove('open');
+      siv.toggleAttribute('inert', true);
+      const done = finish;
+      finish = null;
+      done(ok === true);
+    }
+
+    async function scanOnce(at) {
+      fail('face', '');
+      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      if (at !== checking) {
+        media.getTracks().forEach((t) => t.stop());
+        return null;
+      }
+      stream = media;
+      sivVideo.srcObject = media;
+      await sivVideo.play();
+      await loadLandmarker();
+      const until = Date.now() + 20000;
+      while (at === checking && Date.now() < until) {
+        source = sivVideo;
+        const found = grab() ? checkFace(measure()) : null;
+        if (found && found.sample) samples.push(found.sample);
+        else if (found) {
+          samples = [];
+          sivSay(found.tip);
+        }
+        sivIcon('face').style.setProperty('--fill', String(samples.length / NEEDED));
+        if (samples.length >= NEEDED) return buildFace(samples);
+        await wait(110);
+      }
+      return null;
+    }
+
+    async function assert(options) {
+      const credential = await navigator.credentials.get({
+        publicKey: { ...options, challenge: bytes(options.challenge), allowCredentials: descriptors(options.allowCredentials) },
       });
-      const nodes = model.nodes.map((node) => node.map((v, a) => v - centre[a]));
-      let angle = 0.3;
-      let last = null;
-      yaw = 0;
-      const draw = (time) => {
-        if (!still && drag === null && last !== null) angle += Math.max(0, time - last) / 1000;
-        last = time;
-        const turn = angle + yaw;
-        const c = Math.cos(turn);
-        const s = Math.sin(turn);
-        const mid = mesh.width / 2;
-        const scale = mesh.width / 1500;
-        const p = nodes.map(([x, y, z]) => [mid + (x * c - z * s) * scale, mid + y * scale]);
-        ctx.clearRect(0, 0, mesh.width, mesh.height);
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(235, 235, 235, 0.32)';
-        ctx.beginPath();
-        model.lines.forEach(([a, b]) => {
-          ctx.moveTo(p[a][0], p[a][1]);
-          ctx.lineTo(p[b][0], p[b][1]);
-        });
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-        p.forEach(([x, y], i) => {
-          const size = i < data.points.length / 3 ? 3.6 : 2;
-          ctx.fillRect(x - size / 2, y - size / 2, size, size);
-        });
-        spin = requestAnimationFrame(draw);
+      const r = credential.response;
+      return {
+        id: credential.id,
+        rawId: b64(credential.rawId),
+        type: credential.type,
+        clientExtensionResults: credential.getClientExtensionResults(),
+        response: {
+          clientDataJSON: b64(r.clientDataJSON),
+          authenticatorData: b64(r.authenticatorData),
+          signature: b64(r.signature),
+          userHandle: r.userHandle ? b64(r.userHandle) : undefined,
+        },
       };
-      spin = requestAnimationFrame(draw);
+    }
+
+    async function check(purpose, kind) {
+      if (finish) return false;
+      const who = owner;
+      const d = await request('check_start', { purpose, kind });
+      if (who !== owner || finish || !d.needs) return false;
+      if (!d.needs.length) return d;
+      const at = ++checking;
+      const left = new Set(d.needs);
+      ['finger', 'face'].forEach((k) => {
+        sivIcon(k).hidden = !left.has(k);
+        mark(k, 'wait');
+      });
+      siv.classList.add('open');
+      siv.toggleAttribute('inert', false);
+      const done = new Promise((resolve) => { finish = resolve; });
+      let working = false;
+      const run = async (k) => {
+        if (working || at !== checking || !left.has(k)) return;
+        working = true;
+        mark(k, 'busy');
+        let ok = false;
+        try {
+          const value = k === 'finger' ? await assert(d.options) : await scanOnce(at);
+          if (value && at === checking) {
+            const reply = await request('check_' + k, { value });
+            ok = !!reply.passed;
+            if (!ok) sivSay(reason(reply, 'Verification failed.'));
+          }
+        } catch (_) {
+          sivSay('Not verified. Tap the icon to try again.');
+        }
+        working = false;
+        if (at !== checking) return;
+        if (k === 'face') stopCamera();
+        mark(k, ok ? 'done' : 'error');
+        if (!ok) return;
+        left.delete(k);
+        if (left.size) run([...left][0]);
+        else setTimeout(() => { if (at === checking) cancelCheck(true); }, 450);
+      };
+      sivIcon('finger').onclick = () => run('finger');
+      sivIcon('face').onclick = () => run('face');
+      sivIcon(d.needs[0]).focus({ preventScroll: true });
+      run(d.needs[0]);
+      return (await done) ? d : false;
+    }
+
+    async function approve(id) {
+      if (!saved) await refresh();
+      if (!twoStep.finger && !twoStep.face) return true;
+      if (pass && pass.until > Date.now() && pass.ids.includes(id)) return true;
+      const d = await check('approve');
+      if (!d) return false;
+      if (d.needs.length) pass = { ids: d.ids, until: Date.now() + d.ttl - 5000 };
+      return true;
+    }
+
+    async function flip(kind) {
+      if (busy || finish || !saved) return;
+      if (!saved[kind]) {
+        $(kind + 'Btn').click();
+        return;
+      }
+      busy = true;
+      const who = owner;
+      const on = !twoStep[kind];
+      if (on || await check('off', kind)) {
+        const d = await request('two_step', { kind, on });
+        if (who === owner) {
+          pass = null;
+          take(d);
+        }
+      }
+      if (who === owner) busy = false;
     }
 
     ['finger', 'face'].forEach((k) => {
       ui[k].main.addEventListener('click', () => { if (ui[k].action) ui[k].action(); });
       ui[k].remove.addEventListener('click', () => erase(k));
+      $(k + 'Switch').addEventListener('click', () => flip(k));
     });
-    mesh.addEventListener('pointerdown', (e) => {
-      drag = e.clientX;
-      mesh.setPointerCapture(e.pointerId);
-    });
-    mesh.addEventListener('pointermove', (e) => {
-      if (drag === null) return;
-      yaw += (e.clientX - drag) / 120;
-      drag = e.clientX;
-    });
-    ['pointerup', 'pointercancel'].forEach((t) => mesh.addEventListener(t, () => { drag = null; }));
+    siv.addEventListener('click', (e) => { if (e.target === siv) cancelCheck(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && stream) showFace();
+      if (!document.hidden || !stream) return;
+      if (finish) cancelCheck();
+      else showFace();
     });
 
     return {
@@ -989,6 +1075,12 @@
       showFinger,
       showFace,
       stop,
+      approve,
+      cancel: () => {
+        if (!finish) return false;
+        cancelCheck();
+        return true;
+      },
     };
   })();
   prints.init(async (action, extra) => {
@@ -1832,7 +1924,7 @@
   $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
   $('aboutShade').addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
-  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return;
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || prints.cancel()) return;
     if (!$('askLayer').classList.contains('open')) closeSheet();
     else closeFront();
   });
@@ -2065,7 +2157,9 @@
       b.type = 'button';
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
-        if (frontId === r.id && Date.now() - frontSince > 600) decide(r.id, approve);
+        if (frontId !== r.id || Date.now() - frontSince <= 600) return;
+        if (!approve) decide(r.id, false);
+        else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, true); });
       });
       actions.appendChild(b);
     });
