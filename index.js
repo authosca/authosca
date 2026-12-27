@@ -297,8 +297,9 @@
     const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
     const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
     const SIZE = 480;
-    const NEEDED = 14;
-    const BANGS_LIMIT = 60;
+    const NEEDED = 8;
+    const BANGS_LIMIT = 10;
+    const MAX_MISSES = 4;
     const FACE_MATCH = 35;
     const NAMES = { finger: 'Fingerprint', face: 'Faceprint' };
     const STEPS = {
@@ -335,10 +336,13 @@
     let stream = null;
     let loop = null;
     let landmarker = null;
+    let detector = null;
     let library = null;
     let samples = [];
     let previous = null;
     let covered = 0;
+    let misses = 0;
+    const loading = new Set();
     let first = null;
     let result = null;
     let options = null;
@@ -356,6 +360,8 @@
         const toggle = $(k + 'Switch');
         toggle.disabled = !saved;
         toggle.setAttribute('aria-checked', String(k in flipped ? flipped[k] : !!twoStep[k]));
+        toggle.toggleAttribute('data-loading', loading.has(k));
+        toggle.setAttribute('aria-busy', String(loading.has(k)));
       });
       const row = $('identityBtn');
       const val = row.querySelector('.row-val');
@@ -370,6 +376,7 @@
       saved = d.prints;
       twoStep = d.twoStep || {};
       paintRows();
+      if (twoStep.face) loadLandmarker().catch(() => {});
       return true;
     }
 
@@ -392,6 +399,7 @@
       previous = null;
       samples = [];
       covered = 0;
+      misses = 0;
     }
 
     function stop() {
@@ -412,6 +420,7 @@
       viewing = {};
       delete flipped.finger;
       delete flipped.face;
+      loading.clear();
       pass = null;
       busy = false;
       paintRows();
@@ -682,15 +691,23 @@
       return library;
     }
 
-    async function loadLandmarker() {
-      if (landmarker) return landmarker;
-      const lib = await loadLibrary();
-      const files = await lib.FilesetResolver.forVisionTasks(CDN + '/wasm');
-      landmarker = await lib.FaceLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: MODEL },
-        runningMode: 'IMAGE',
-        numFaces: 2,
-      });
+    function loadLandmarker() {
+      if (!landmarker) {
+        landmarker = loadLibrary().then(async (lib) => {
+          const files = await lib.FilesetResolver.forVisionTasks(CDN + '/wasm');
+          return lib.FaceLandmarker.createFromOptions(files, {
+            baseOptions: { modelAssetPath: MODEL },
+            runningMode: 'IMAGE',
+            numFaces: 2,
+          });
+        }).then((made) => {
+          detector = made;
+          return made;
+        }).catch((err) => {
+          landmarker = null;
+          throw err;
+        });
+      }
       return landmarker;
     }
 
@@ -815,35 +832,35 @@
     }
 
     function checkFace(stats) {
-      const faces = landmarker.detect(work).faceLandmarks;
-      if (!faces.length) return { tip: stats.light < 60 ? 'Move to light area' : 'Show your face' };
+      const faces = detector.detect(work).faceLandmarks;
+      if (!faces.length) return { tip: stats.light < 45 ? 'Move to light area' : 'Show your face' };
       if (faces.length > 1) return { tip: 'One face only' };
       const p = faces[0];
-      if (stats.light < 70) return { tip: 'Move to light area' };
-      if (stats.light > 215 || stats.glare > 0.12) return { tip: 'Too bright' };
+      if (stats.light < 50) return { tip: 'Move to light area' };
+      if (stats.light > 230 || stats.glare > 0.2) return { tip: 'Too bright' };
       const width = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y);
-      if (width < 0.42) return { tip: 'Move closer' };
-      if (width > 0.74) return { tip: 'Move back' };
-      if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.1 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.12) return { tip: 'Center your face' };
+      if (width < 0.36) return { tip: 'Move closer' };
+      if (width > 0.82) return { tip: 'Move back' };
+      if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.15 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.17) return { tip: 'Center your face' };
       const turn = (p[1].x - p[234].x) / (p[454].x - p[234].x);
       const nod = (p[1].y - p[10].y) / (p[152].y - p[10].y);
-      if (turn > 0.6) return { tip: 'Turn slightly right' };
-      if (turn < 0.4) return { tip: 'Turn slightly left' };
-      if (nod < 0.44) return { tip: 'Lower your chin' };
-      if (nod > 0.7) return { tip: 'Raise your chin' };
+      if (turn > 0.64) return { tip: 'Turn slightly right' };
+      if (turn < 0.36) return { tip: 'Turn slightly left' };
+      if (nod < 0.4) return { tip: 'Lower your chin' };
+      if (nod > 0.74) return { tip: 'Raise your chin' };
       const roll = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x);
-      if (Math.abs(roll) > 0.17) return { tip: 'Keep your head level' };
+      if (Math.abs(roll) > 0.26) return { tip: 'Keep your head level' };
       const gap = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
-      if ((gap(159, 145) / gap(33, 133) + gap(386, 374) / gap(362, 263)) / 2 < 0.12) return { tip: 'Open your eyes' };
-      if (gap(13, 14) / gap(61, 291) > 0.25) return { tip: 'Close your mouth' };
+      if ((gap(159, 145) / gap(33, 133) + gap(386, 374) / gap(362, 263)) / 2 < 0.08) return { tip: 'Open your eyes' };
+      if (gap(13, 14) / gap(61, 291) > 0.35) return { tip: 'Close your mouth' };
       const left = patch(p[50]);
       const right = patch(p[280]);
-      if (Math.min(left.light, right.light) < Math.max(left.light, right.light) * 0.55) return { tip: 'Light your face evenly' };
+      if (Math.min(left.light, right.light) < Math.max(left.light, right.light) * 0.4) return { tip: 'Light your face evenly' };
       if (covered < BANGS_LIMIT && hairOnForehead(p, left, right)) {
         covered++;
         return { tip: 'Move your bangs up' };
       }
-      if (stats.moved > 9) return { tip: 'Hold still' };
+      if (stats.moved > 16) return { tip: 'Hold still' };
       return { sample: p.slice(0, 478).map((q) => [q.x, q.y, q.z]) };
     }
 
@@ -913,6 +930,7 @@
         return;
       }
       if (check && check.sample) {
+        misses = 0;
         samples.push(check.sample);
         say('Hold still ' + Math.round((samples.length / NEEDED) * 100) + '%');
         if (samples.length >= NEEDED) {
@@ -920,10 +938,10 @@
           return;
         }
       } else if (check) {
-        samples = [];
+        if (++misses > MAX_MISSES) samples = [];
         say(check.tip);
       }
-      loop = setTimeout(() => tick(at, step), 110);
+      loop = setTimeout(() => tick(at, step), 80);
     }
 
     const siv = $('siv');
@@ -952,7 +970,9 @@
 
     async function scanOnce(at) {
       fail('face', '');
-      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const ready = loadLandmarker();
+      ready.catch(() => {});
+      const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
       if (at !== checking) {
         media.getTracks().forEach((t) => t.stop());
         return null;
@@ -960,19 +980,21 @@
       stream = media;
       sivVideo.srcObject = media;
       await sivVideo.play();
-      await loadLandmarker();
+      await ready;
       const until = Date.now() + 20000;
       while (at === checking && Date.now() < until) {
         source = sivVideo;
         const found = grab() ? checkFace(measure()) : null;
-        if (found && found.sample) samples.push(found.sample);
-        else if (found) {
-          samples = [];
+        if (found && found.sample) {
+          misses = 0;
+          samples.push(found.sample);
+        } else if (found) {
+          if (++misses > MAX_MISSES) samples = [];
           sivSay(found.tip);
         }
         sivIcon('face').style.setProperty('--fill', String(samples.length / NEEDED));
         if (samples.length >= NEEDED) return buildFace(samples);
-        await wait(110);
+        await wait(80);
       }
       return null;
     }
@@ -996,26 +1018,31 @@
       };
     }
 
+    const only = (kind) => ['finger', 'face'].forEach((k) => { sivIcon(k).hidden = k !== kind; });
+
     async function check(purpose, kind) {
       if (finish) return false;
       const who = owner;
       viewing = {};
-      const d = await request('check_start', { purpose, kind });
-      if (who !== owner || finish || !d.needs) return false;
-      if (!d.needs.length) return d;
       const at = ++checking;
-      const left = new Set(d.needs);
-      ['finger', 'face'].forEach((k) => {
-        sivIcon(k).hidden = !left.has(k);
-        mark(k, 'wait');
-      });
+      const done = new Promise((resolve) => { finish = resolve; });
+      const expected = kind || (twoStep.finger ? 'finger' : 'face');
+      only(expected);
+      mark(expected, 'busy');
       siv.classList.add('open');
       siv.toggleAttribute('inert', false);
-      const done = new Promise((resolve) => { finish = resolve; });
+      const d = await request('check_start', { purpose, kind });
+      if (at !== checking) return false;
+      if (who !== owner || !d.needs || !d.needs.length) {
+        cancelCheck();
+        return who === owner && d.needs ? d : false;
+      }
+      const left = new Set(d.needs);
       let working = false;
       const run = async (k) => {
         if (working || at !== checking || !left.has(k)) return;
         working = true;
+        only(k);
         mark(k, 'busy');
         let ok = false;
         try {
@@ -1034,12 +1061,14 @@
         mark(k, ok ? 'done' : 'error');
         if (!ok) return;
         left.delete(k);
-        if (left.size) run([...left][0]);
-        else setTimeout(() => { if (at === checking) cancelCheck(true); }, 450);
+        setTimeout(() => {
+          if (at !== checking) return;
+          if (left.size) run([...left][0]);
+          else cancelCheck(true);
+        }, 250);
       };
       sivIcon('finger').onclick = () => run('finger');
       sivIcon('face').onclick = () => run('face');
-      sivIcon(d.needs[0]).focus({ preventScroll: true });
       run(d.needs[0]);
       return (await done) ? d : false;
     }
@@ -1079,10 +1108,12 @@
       const who = owner;
       const on = !twoStep[kind];
       flipped[kind] = on;
+      if (!on) loading.add(kind);
       paintRows();
       const d = on || await check('off', kind) ? await request('two_step', { kind, on }) : {};
       if (who !== owner) return;
       delete flipped[kind];
+      loading.delete(kind);
       pass = null;
       if (!take(d)) paintRows();
     }
