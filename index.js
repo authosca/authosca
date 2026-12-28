@@ -319,7 +319,7 @@
     const NEEDED = 8;
     const BANGS_LIMIT = 10;
     const MAX_MISSES = 4;
-    const BLINK_MS = 4000;
+    const BLINK_MS = 6000;
     const FACE_GAP = 0.5;
     const BLINK_GAP = 0.55;
     const NAMES = { finger: 'Fingerprint', face: 'Faceprint' };
@@ -918,16 +918,22 @@
       let shut = false;
       let reopened = false;
       let tries = 0;
+      let lost = 0;
       while (at === checking && (reopened ? tries < 4 : Date.now() < until)) {
         if (grab()) {
           const faces = detector.detect(work).faceLandmarks;
-          if (faces.length !== 1) return false;
+          if (faces.length > 1 || (!faces.length && ++lost > 5)) return false;
+          if (!faces.length) {
+            await wait(40);
+            continue;
+          }
+          lost = 0;
           const p = faces[0];
           const eyes = eyeOpen(p);
           if (Math.abs(tall(p) / shape - 1) < 0.1) {
             if (!ready) ready = eyes > open * 0.8;
-            else if (!shut) shut = eyes < open * 0.55;
-            else if (eyes > open * 0.8) reopened = true;
+            else if (!shut) shut = eyes < open * 0.65;
+            else if (eyes > open * 0.75) reopened = true;
           }
           if (reopened) {
             tries++;
