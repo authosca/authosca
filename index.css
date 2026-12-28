@@ -585,6 +585,7 @@ div.row { cursor: default; }
 .slot + .set-row { border-top: 0; }
 .slot.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 0.45s var(--ease-out) 0.3s, visibility 0s linear 0.3s; }
 .slot.open .set-row { transform: none; transition-delay: 0.3s; }
+.slot.still, .slot.still .set-row { transition: none; }
 @media (prefers-reduced-motion: reduce) { .slot, .slot.open, .slot .set-row, .slot.open .set-row { transition: none; } }
 .photo { display: grid; place-items: center; width: 160px; height: 160px; margin: 0 auto; padding: 0; overflow: hidden; border: 0; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line) inset; color: var(--muted); font: inherit; font-size: 0.875rem; cursor: pointer; }
 .photo.wide { width: 100%; height: auto; aspect-ratio: 3 / 1; border-radius: 18px; }

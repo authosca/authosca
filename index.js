@@ -2258,7 +2258,9 @@
       if (opener) opener.focus({ preventScroll: true });
     }
   }
-  function foldProviders(on) {
+  function foldProviders(on, still) {
+    $('provSlot').classList.toggle('still', !!still);
+    if (user) sessionStorage.setItem('prov', on ? user.id : '');
     $('provSlot').classList.toggle('open', on);
     $('provSlot').toggleAttribute('inert', !on);
   }
@@ -2266,7 +2268,7 @@
     if (!sb || !user) return;
     const uid = user.id;
     const { data, error } = await sb.rpc('my_providers');
-    if (!error && user && user.id === uid) foldProviders(data.length > 0);
+    if (!error && user && user.id === uid && openName === 'profile') foldProviders(data.length > 0);
   }
   function openSheet(name) {
     if (!user || goingBack || name === openName) return;
@@ -2285,6 +2287,13 @@
     if (ownState()) goBack();
     else showSheet(null);
   }
+  function leaveProviders() {
+    const depth = ['providers', 'provider'].indexOf(openName) + 1;
+    if (!depth || goingBack) return;
+    if (!ownState()) return showSheet('profile');
+    goingBack = true;
+    history.go(-depth);
+  }
   $('profileBtn').addEventListener('click', () => openSheet('profile'));
   $('notifBtn').addEventListener('click', () => openSheet('notif'));
   scrim.addEventListener('click', closeSheet);
@@ -2293,7 +2302,7 @@
   $('fingerBtn').addEventListener('click', async () => { if (await prints.open('finger') && openName === 'identity') openSheet('finger'); });
   $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
-  $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider')); });
+  $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider'), leaveProviders); });
 
 (() => {
   const sheet = document.getElementById('providersSheet');
@@ -2347,7 +2356,7 @@
   const page = el('div', 'pv sheet-body');
   sub.appendChild(page);
   let db, show, rows = [], pushed = [], open = null, timer, live;
-  let stores = [], primed = false;
+  let stores = [], primed = false, leave;
   const seen = new Map(), manual = new Map(), FADE = 2500;
   const kbText = (bytes) => (bytes / 1024).toFixed(1) + ' KB';
   const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -2558,6 +2567,7 @@
       return;
     }
     rows = data;
+    if (!rows.length) return leave();
     pushed = extra.data || [];
     stores = saved.data || stores;
     const mark = (key) => { if (!seen.has(key)) seen.set(key, primed ? Date.now() : 0); };
@@ -2567,8 +2577,9 @@
     paint();
   }
 
-  window.showProviders = (client, openDetail) => {
+  window.showProviders = (client, openDetail, onEmpty) => {
     db = client;
+    leave = onEmpty;
     show = openDetail;
     open = null;
     load();
@@ -2583,7 +2594,7 @@
         db.removeChannel(live);
         live = null;
       }
-      else if (!document.hidden && sheet.classList.contains('open')) load();
+      else if (!document.hidden) load();
     }, 15000);
   };
 })();
@@ -3110,7 +3121,7 @@
     showQr(null);
     setActive(false);
     resetActivity();
-    foldProviders(false);
+    foldProviders(sessionStorage.getItem('prov') === user.id, true);
     delete pendingPhotos.avatar_url;
     delete pendingPhotos.cover_url;
     loadFailed = false;
