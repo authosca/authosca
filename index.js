@@ -219,9 +219,10 @@
   function guard(input, k) {
     if (!BLOCKED[k]) return;
     const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
+    const max = { nickname: NICK_MAX, legal_name: 80 }[k];
     let kept = input.value;
     const run = (e) => {
-      if (k === 'nickname' && ((input.value && !NAME_RE.test(input.value)) || (clen(input.value) > NICK_MAX && clen(input.value) >= clen(kept)))) {
+      if (max && ((input.value && !NAME_RE.test(input.value)) || (clen(input.value) > max && clen(input.value) >= clen(kept)))) {
         input.value = kept;
         input.blur();
         input.focus({ preventScroll: true });
@@ -1743,7 +1744,7 @@
       input.autocomplete = 'off';
       input.spellcheck = f.type === 'bio';
       if (f.type !== 'bio') input.type = f.type;
-      if (f.max && f.k !== 'nickname') input.maxLength = f.max;
+      if (f.max && f.k !== 'nickname' && f.k !== 'legal_name') input.maxLength = f.max;
       if (f.type === 'url') input.placeholder = 'https://';
       if (f.type === 'date') {
         const now = new Date();
