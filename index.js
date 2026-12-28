@@ -218,14 +218,23 @@
 
   function guard(input, k) {
     if (!BLOCKED[k]) return;
-    const clean = (s) => Array.from(s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '')).slice(0, k === 'nickname' ? NICK_MAX : undefined).join('');
+    const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
+    let kept = input.value;
     const run = (e) => {
-      if (e.isComposing && !(k === 'nickname' && clen(input.value) > NICK_MAX)) return;
+      if (k === 'nickname' && clen(input.value) > NICK_MAX && clen(input.value) >= clen(kept)) {
+        input.value = kept;
+        input.blur();
+        input.focus({ preventScroll: true });
+        return;
+      }
+      kept = input.value;
+      if (e.isComposing) return;
       const next = clean(input.value);
       if (next === input.value) return;
       const at = input.selectionStart;
       const pos = at === null ? null : clean(input.value.slice(0, at)).length;
       input.value = next;
+      kept = next;
       if (pos !== null) input.setSelectionRange(pos, pos);
     };
     input.addEventListener('input', run);
@@ -1283,8 +1292,27 @@
     }
     account = d.account;
     paintList();
-    $('infoLive').textContent = (k === 'phone' ? 'Phone' : 'Citizenship') + ' saved.';
+    $('infoLive').textContent = 'Phone saved.';
     if (field === k) goBack();
+  }
+
+  let citizenQueue = Promise.resolve();
+  async function saveCitizenship(value) {
+    if (!user || !account) return;
+    const uid = user.id;
+    const before = account.citizenship;
+    account.citizenship = value;
+    paintList();
+    goBack();
+    const job = citizenQueue.then(() => accountCall('set_citizenship', { value }));
+    citizenQueue = job.catch(() => {});
+    const d = await job.catch(() => ({}));
+    if (!user || user.id !== uid || !account || account.citizenship !== value) return;
+    if (d.account) account = d.account;
+    else account.citizenship = before;
+    paintList();
+    if (d.account) $('infoLive').textContent = 'Citizenship saved.';
+    else note($('infoMsg'), "Couldn't save citizenship. Try again.");
   }
 
   function picker(opts, selected, label, onPick) {
@@ -1332,7 +1360,7 @@
     const opts = [{ value: '', text: 'Prefer not to say', label: 'Prefer not to say' }].concat(countryOpts(CITIZEN_CODES).sort((a, b) => (b.value === value) - (a.value === value)));
     askBody.append(picker(opts, value, 'Search countries', (o) => {
       if (o.value === value) goBack();
-      else saveAccount('citizenship', o.value);
+      else saveCitizenship(o.value);
     }));
     $('editSheet').querySelector('[data-close]').focus({ preventScroll: true });
   }
@@ -1715,7 +1743,7 @@
       input.autocomplete = 'off';
       input.spellcheck = f.type === 'bio';
       if (f.type !== 'bio') input.type = f.type;
-      if (f.max) input.maxLength = f.max;
+      if (f.max && f.k !== 'nickname') input.maxLength = f.max;
       if (f.type === 'url') input.placeholder = 'https://';
       if (f.type === 'date') {
         const now = new Date();
@@ -2682,7 +2710,7 @@
 
   function paintNotes() {
     const shown = visibleNotes();
-    $('notifBtn').classList.toggle('quiet', !shown.length);
+    $('notifBtn').disabled = !shown.length;
     const sig = user ? 'u|' + shown.map((r) => (r.official || r.notice ? keyOf(r) : stateOf(r))).join('|') + '|' + JSON.stringify(notices) : '';
     if (sig !== notesSig) {
       notesSig = sig;
