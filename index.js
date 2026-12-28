@@ -218,9 +218,9 @@
 
   function guard(input, k) {
     if (!BLOCKED[k]) return;
-    const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
+    const clean = (s) => Array.from(s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '')).slice(0, k === 'nickname' ? NICK_MAX : undefined).join('');
     const run = (e) => {
-      if (e.isComposing) return;
+      if (e.isComposing && !(k === 'nickname' && clen(input.value) > NICK_MAX)) return;
       const next = clean(input.value);
       if (next === input.value) return;
       const at = input.selectionStart;
@@ -1329,7 +1329,7 @@
   function showCitizenship() {
     const value = account.citizenship || '';
     openAsk('What is your citizenship?', 'Apps can\u2019t ask for this yet.');
-    const opts = countryOpts(CITIZEN_CODES).concat({ value: '', text: 'Prefer not to say', label: 'Prefer not to say' });
+    const opts = [{ value: '', text: 'Prefer not to say', label: 'Prefer not to say' }].concat(countryOpts(CITIZEN_CODES).sort((a, b) => (b.value === value) - (a.value === value)));
     askBody.append(picker(opts, value, 'Search countries', (o) => {
       if (o.value === value) goBack();
       else saveAccount('citizenship', o.value);
@@ -2025,6 +2025,7 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
+    if (name === 'profile') syncProviders();
     if (last === 'finger' || last === 'face') prints.leave();
     if (name === 'finger') prints.showFinger();
     else if (name === 'face') prints.showFace();
@@ -2044,6 +2045,16 @@
     } else {
       if (opener) opener.focus({ preventScroll: true });
     }
+  }
+  function foldProviders(on) {
+    $('provSlot').classList.toggle('open', on);
+    $('provSlot').toggleAttribute('inert', !on);
+  }
+  async function syncProviders() {
+    if (!sb || !user) return;
+    const uid = user.id;
+    const { data, error } = await sb.rpc('my_providers');
+    if (!error && user && user.id === uid) foldProviders(data.length > 0);
   }
   function openSheet(name) {
     if (!user || goingBack || name === openName) return;
@@ -2072,7 +2083,6 @@
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider')); });
 
-// Providers screen: apps, permissions, access logs, data table.
 (() => {
   const sheet = document.getElementById('providersSheet');
   const sub = document.getElementById('providerSheet');
@@ -2215,7 +2225,6 @@
       history.appendChild(add(el('li', null, when(l.at) + ' '), way));
     });
     const store = stores.find((x) => x.origin === a.origin) || { data: {}, editable: {} };
-        // Apps decide the shape: lists of records become rows and columns, anything nested becomes a table inside its cell
     const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
     const grid = (head, lines) => {
       const t = el('table');
@@ -2320,7 +2329,7 @@
       row.onclick = () => { open = a.origin; detail(a); page.scrollTop = 0; show(); };
       grp.appendChild(row);
     });
-    list.replaceChildren(grp.firstChild ? grp : el('p', 'set-msg', 'No apps'));
+    list.replaceChildren(...(grp.firstChild ? [grp] : []));
   }
 
   function paint() {
@@ -2339,7 +2348,6 @@
     rows = data;
     pushed = extra.data || [];
     stores = saved.data || stores;
-    // Only transfers that arrive after the first load light up
     const mark = (key) => { if (!seen.has(key)) seen.set(key, primed ? Date.now() : 0); };
     pushed.forEach((l) => mark(l.origin + '|' + l.type + '|' + l.created_at));
     rows.filter((r) => r.status === 'approved').forEach((r) => mark(r.origin + '|Pull|' + r.created_at));
@@ -2674,6 +2682,7 @@
 
   function paintNotes() {
     const shown = visibleNotes();
+    $('notifBtn').classList.toggle('quiet', !shown.length);
     const sig = user ? 'u|' + shown.map((r) => (r.official || r.notice ? keyOf(r) : stateOf(r))).join('|') + '|' + JSON.stringify(notices) : '';
     if (sig !== notesSig) {
       notesSig = sig;
@@ -2708,6 +2717,7 @@
     else requests = requests.map((r) => (r.id === id ? { ...r, status: d.status, granted: d.granted } : r));
     paintNotes();
     loadActivity();
+    syncProviders();
   }
 
   async function loadFeed(uid) {
@@ -2888,6 +2898,7 @@
     showQr(null);
     setActive(false);
     resetActivity();
+    foldProviders(false);
     loadFailed = false;
     showField(null);
     paintList();
