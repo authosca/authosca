@@ -86,9 +86,10 @@
   ];
   const MAX_LANGS = 5;
   const MIN_AGE = 13;
+  const NICK_MAX = 8;
 
   const FORM = [
-    { k: 'nickname', label: 'Nickname', q: 'What should we call you?', type: 'text', max: 30 },
+    { k: 'nickname', label: 'Nickname', q: 'What should we call you?', type: 'text', max: NICK_MAX },
     { k: 'legal_name', label: 'Legal name', q: 'What is your legal name?', type: 'text', max: 80 },
     { k: 'birthday', label: 'Birthday', q: 'When is your birthday?', type: 'date' },
     { k: 'pronouns', label: 'Pronouns', q: 'Which pronouns do you use?', type: 'select', opts: OPT.pronouns },
@@ -181,7 +182,7 @@
     const g = (k) => (Object.prototype.hasOwnProperty.call(p, k) ? p[k] : null);
     return {
       legal_name: vText(g('legal_name'), 'Legal name', 80, NAME_RE),
-      nickname: vText(g('nickname'), 'Nickname', 30, NAME_RE),
+      nickname: vText(g('nickname'), 'Nickname', NICK_MAX, NAME_RE),
       birthday: vBirthday(g('birthday')),
       sex: vOne(g('sex'), OPT.sex, 'sex'),
       pronouns: vOne(g('pronouns'), OPT.pronouns, 'pronouns'),
@@ -194,6 +195,13 @@
       cover_url: vUrl(g('cover_url'), 'Cover link'),
       bio: vBio(g('bio')),
     };
+  }
+
+  function sanitizeKeeping(next, saved) {
+    const kept = next.nickname === saved.nickname && clen(saved.nickname || '') > NICK_MAX;
+    const clean = sanitize(kept ? { ...next, nickname: null } : next);
+    if (kept) clean.nickname = saved.nickname;
+    return clean;
   }
 
   const MAX_IMPORT_BYTES = 16 * 1024;
@@ -873,21 +881,21 @@
       const width = Math.hypot(p[454].x - p[234].x, p[454].y - p[234].y);
       if (width < 0.36) return { tip: 'Move closer' };
       if (width > 0.82) return { tip: 'Move back' };
-      if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.15 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.17) return { tip: 'Center your face' };
+      if (Math.abs((p[234].x + p[454].x) / 2 - 0.5) > 0.2 || Math.abs((p[10].y + p[152].y) / 2 - 0.5) > 0.22) return { tip: 'Center your face' };
       const turn = (p[1].x - p[234].x) / (p[454].x - p[234].x);
       const nod = (p[1].y - p[10].y) / (p[152].y - p[10].y);
-      if (turn > 0.64) return { tip: 'Turn slightly right' };
-      if (turn < 0.36) return { tip: 'Turn slightly left' };
-      if (nod < 0.4) return { tip: 'Lower your chin' };
-      if (nod > 0.74) return { tip: 'Raise your chin' };
+      if (turn > 0.76) return { tip: 'Turn slightly right' };
+      if (turn < 0.24) return { tip: 'Turn slightly left' };
+      if (nod < 0.3) return { tip: 'Lower your chin' };
+      if (nod > 0.84) return { tip: 'Raise your chin' };
       const roll = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x);
-      if (Math.abs(roll) > 0.26) return { tip: 'Keep your head level' };
+      if (Math.abs(roll) > 0.6) return { tip: 'Keep your head level' };
       const gap = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
       if (eyeOpen(p) < 0.08) return { tip: 'Open your eyes' };
       if (gap(13, 14) / gap(61, 291) > 0.35) return { tip: 'Close your mouth' };
       const left = patch(p[50]);
       const right = patch(p[280]);
-      if (Math.min(left.light, right.light) < Math.max(left.light, right.light) * 0.4) return { tip: 'Light your face evenly' };
+      if (Math.abs(turn - 0.5) < 0.12 && Math.min(left.light, right.light) < Math.max(left.light, right.light) * 0.4) return { tip: 'Light your face evenly' };
       if (covered < BANGS_LIMIT && hairOnForehead(p, left, right)) {
         covered++;
         return { tip: 'Move your bangs up' };
@@ -896,20 +904,29 @@
       return { sample: points(p), eyes: eyeOpen(p), shape: tall(p) };
     }
 
-    function buildFace(list) {
-      const n = 478;
-      const avg = Array.from({ length: n }, (_, i) => [0, 1, 2].map((a) => list.reduce((s, f) => s + f[i][a], 0) / list.length));
-      const mid = [0, 1, 2].map((a) => avg.reduce((s, p) => s + p[a], 0) / n);
-      const width = Math.hypot(avg[454][0] - avg[234][0], avg[454][1] - avg[234][1], avg[454][2] - avg[234][2]) || 1;
-      const roll = Math.atan2(avg[263][1] - avg[33][1], avg[263][0] - avg[33][0]);
-      const c = Math.cos(-roll);
-      const s = Math.sin(-roll);
-      const points = [];
-      avg.forEach((p) => {
-        const x = p[0] - mid[0];
-        const y = p[1] - mid[1];
-        [x * c - y * s, x * s + y * c, p[2] - mid[2]].forEach((v) => points.push(Math.round((v / width) * 1000)));
+    function upright(face) {
+      const minus = (a, b) => a.map((v, i) => v - b[i]);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
+      const side = minus(face[454], face[234]);
+      const x = unit(side);
+      const down = minus(face[152], face[10]);
+      const y = unit(minus(down, x.map((v) => v * dot(down, x))));
+      const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+      const mid = [0, 1, 2].map((a) => face.reduce((s, p) => s + p[a], 0) / face.length);
+      const width = Math.hypot(...side) || 1;
+      return face.map((p) => {
+        const d = minus(p, mid);
+        return [dot(d, x) / width, dot(d, y) / width, dot(d, z) / width];
       });
+    }
+
+    function buildFace(list) {
+      const faces = list.map(upright);
+      const points = [];
+      for (let i = 0; i < 478; i++) {
+        for (let a = 0; a < 3; a++) points.push(Math.round((faces.reduce((s, f) => s + f[i][a], 0) / faces.length) * 1000));
+      }
       return { v: 1, points };
     }
 
@@ -1508,7 +1525,8 @@
 
       let cleared = false;
       const removing = () => cleared && !!stored && !addressPart(one.value) && !addressPart(two.value);
-      const check = () => { askSave.disabled = saving || (!addressPart(one.value) && !removing()); };
+      const line = () => [one.value, two.value, parts.city, parts.province, countryName(parts.country)].map(addressPart).filter(Boolean).join(', ');
+      const check = () => { askSave.disabled = saving || (addressPart(one.value) ? line() === stored : !removing()); };
       clearExtra = () => {
         cleared = true;
         check();
@@ -1628,7 +1646,8 @@
     const hint = f.k === 'birthday' ? 'Apps can ask for this or your age.' : 'Apps can ask for this.';
     const hintNode = $('askHint');
     const setHint = (extra) => { hintNode.textContent = extra ? hint + ' ' + extra : hint; };
-    const changed = () => { askSave.disabled = saving || JSON.stringify(readValue()) === JSON.stringify(start); };
+    const tidy = (v) => JSON.stringify(typeof v === 'string' ? strip(v) : v);
+    const changed = () => { askSave.disabled = saving || tidy(readValue()) === tidy(start); };
     let focus = null;
 
     $('askTitle').textContent = f.q;
@@ -1701,7 +1720,7 @@
       input.value = start;
       guard(input, f.k);
       const extra = () => {
-        if (f.type === 'bio') setHint(clen(input.value) + '/' + f.max);
+        if (f.type === 'bio' || f.k === 'nickname') setHint(clen(input.value) + '/' + f.max);
         if (f.type === 'date') {
           try { setHint(input.value ? 'Age ' + ageOf(vBirthday(input.value)) + '.' : ''); } catch (_) { setHint(''); }
         }
@@ -1735,7 +1754,7 @@
       const all = {};
       KEYS.forEach((key) => { all[key] = profile[key]; });
       all[k] = value;
-      clean = sanitize(all);
+      clean = sanitizeKeeping(all, profile);
     } catch (err) {
       note(askMsg, err.message);
       return;
@@ -1925,7 +1944,7 @@
     if (given.some((k) => !KEYS.includes(k))) throw new Error('The file has unknown fields.');
     const all = {};
     KEYS.forEach((k) => { all[k] = given.includes(k) ? data.profile[k] : profile[k]; });
-    return sanitize(all);
+    return sanitizeKeeping(all, profile);
   }
 
   async function importProfile(file) {
@@ -2655,7 +2674,7 @@
     providerBtns.forEach((b) => { b.disabled = false; });
   });
 
-  buildList();
+  buildList()
   buildAccountRows();
 
   if (sb) {
