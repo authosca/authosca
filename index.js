@@ -2118,7 +2118,7 @@
   sheet.appendChild(box);
   const page = el('div', 'pv sheet-body');
   sub.appendChild(page);
-  let db, show, rows = [], open = null, timer;
+  let db, show, rows = [], pushed = [], open = null, timer;
   const label = (s) => s.replace(/_/g, ' ');
 
   const apps = () => {
@@ -2148,7 +2148,7 @@
       ' (' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/, '').toLowerCase() + ')';
   };
   const size = (rowsIn) => {
-    const kb = rowsIn.length ? new Blob([JSON.stringify(rowsIn)]).size / 1024 : 0;
+    const kb = rowsIn.reduce((n, r) => n + (r.bytes ?? new Blob([JSON.stringify(r)]).size), 0) / 1024;
     return kb < 1024 ? kb.toFixed(1) + ' KB' : (kb / 1024).toFixed(1) + ' MB';
   };
   const add = (parent, ...kids) => { parent.append(...kids); return parent; };
@@ -2163,7 +2163,9 @@
   const detail = (a) => {
     const pulls = a.logs.filter((l) => l.status === 'approved');
     const week = pulls.filter((l) => Date.now() - new Date(l.created_at) < 6048e5);
-    const logs = week.map((l) => ({ at: l.created_at, type: 'Pull', data: l.granted || [] }));
+    const logs = week.map((l) => ({ at: l.created_at, type: 'Pull', data: l.granted || [] }))
+      .concat(pushed.filter((l) => l.origin === a.origin).map((l) => ({ at: l.created_at, type: l.type, data: l.data, bytes: l.bytes })))
+      .sort((x, y) => new Date(y.at) - new Date(x.at));
     const shared = {};
     pulls.forEach((l) => (l.granted || []).forEach((p) => {
       shared[p] = shared[p] || { item: label(p), times: 0, last: l.created_at };
@@ -2245,12 +2247,13 @@
   }
 
   async function load() {
-    const { data, error } = await db.rpc('my_providers');
+    const [{ data, error }, extra] = await Promise.all([db.rpc('my_providers'), db.rpc('my_app_logs')]);
     if (error) {
       if (!sub.classList.contains('open')) box.replaceChildren(el('p', 'set-msg', "Couldn't load apps."));
       return;
     }
     rows = data;
+    pushed = extra.data || [];
     paint();
   }
 
@@ -2539,7 +2542,7 @@
       node.inert = true;
       setTimeout(() => node.remove(), 420);
     });
-    waiting.forEach((r, i) => {
+        waiting.forEach((r, i) => {
       const key = keyOf(r);
       let node = reqNodes.get(key);
       if (!node) {
@@ -2554,7 +2557,7 @@
         if (r.official || r.notice) fillNotice(node, r);
         else fillRequest(node, r);
       }
-            node.classList.toggle('front', i === 0);
+      node.classList.toggle('front', i === 0);
       node.inert = i > 0;
     });
     const open = waiting.length > 0;
@@ -2609,7 +2612,6 @@
     loadActivity();
   }
 
-  // Announcements and device details: fetched for new requests, otherwise once a minute
   async function loadFeed(uid) {
     if (!sb || (Date.now() - feedAt < 60000 && requests.every((r) => details[r.id]))) return;
     feedAt = Date.now();
@@ -2649,7 +2651,6 @@
     paintNotes();
   }
 
-  // The logo gives way to the QR once loading is done and the card is on
   let revealed = false;
   function syncQr() {
     const on = revealed && cardActive && !!$('cardQr').firstChild;
