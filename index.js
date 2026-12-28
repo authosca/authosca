@@ -2259,10 +2259,12 @@
     }
   }
   function foldProviders(on, still) {
-    $('provSlot').classList.toggle('still', !!still);
-    if (user) sessionStorage.setItem('prov', on ? user.id : '');
-    $('provSlot').classList.toggle('open', on);
-    $('provSlot').toggleAttribute('inert', !on);
+    [['provSlot', on === true], ['showSlot', on === false]].forEach(([id, open]) => {
+      $(id).classList.toggle('still', !!still);
+      $(id).classList.toggle('open', open);
+      $(id).toggleAttribute('inert', !open);
+    });
+    if (user && on !== null) sessionStorage.setItem('prov', user.id + (on ? '' : ':none'));
   }
   async function syncProviders() {
     if (!sb || !user) return;
@@ -2599,6 +2601,11 @@
   };
 })();
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
+  $('setShowcase').addEventListener('click', () => {
+    sample = { id: SHOWCASE, demo: true, app_name: 'Showcase', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
+    deadlines.set(SHOWCASE, Date.now() + 60000);
+    paintNotes();
+  });
   $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
   $('aboutShade').addEventListener('click', closeSheet);
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheet));
@@ -2648,6 +2655,8 @@
   const failures = new Map();
   let requests = [];
   let notices = [];
+  let sample = null;
+  const SHOWCASE = 'showcase';
   let closeTimer = null;
   const WELCOME_MS = 2500;
   const TAP_GUARD_MS = 200;
@@ -2724,6 +2733,8 @@
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       who.appendChild(link);
+    } else if (r.demo) {
+      who.appendChild(el('span', 'note-sub', 'Sample app'));
     } else if (!r.notice) {
       who.appendChild(el('span', 'note-sub', 'No website provided'));
     }
@@ -2750,7 +2761,8 @@
     } catch (_) {}
   }
   function dismiss(key) {
-    remember('dismissed', [key]);
+    if (key === 'notice:' + SHOWCASE) sample = null;
+    else remember('dismissed', [key]);
     paintNotes();
   }
   const noteTime = (r) => Date.parse(r.official && !r.notice ? user && user.created_at : r.created_at) || 0;
@@ -2851,7 +2863,7 @@
     meta.append(left, el('p', 'note-time', isNaN(made) ? 'Time unavailable' : made.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
     row.append(meta, actions);
     const from = details[r.id] || {};
-    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer(from.ip ? 'IP ' + from.ip : 'IP unknown', from.location || 'Location unknown'));
+    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer(...(r.demo ? ['Test run', 'Nothing is shared'] : [from.ip ? 'IP ' + from.ip : 'IP unknown', from.location || 'Location unknown'])));
     if (failures.has(r.id)) {
       const msg = el('p', 'set-msg err', failures.get(r.id));
       msg.setAttribute('role', 'alert');
@@ -2860,9 +2872,9 @@
   }
 
   function paintStack() {
-    const pending = user ? requests.filter((r) => statusOf(r) === 'pending') : [];
+    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
-    const waiting = [...pending, ...news];
+    const waiting = [...pending, ...(sample && sample.notice ? [sample] : []), ...news];
     const ids = new Set(waiting.map(keyOf));
     reqNodes.forEach((node, id) => {
       if (ids.has(id)) return;
@@ -2912,7 +2924,7 @@
       noteList.replaceChildren(...shown.map(noteCard));
     }
     paintStack();
-    const waiting = requests.some((r) => statusOf(r) === 'pending');
+    const waiting = [...requests, sample].some((r) => r && statusOf(r) === 'pending');
     if (waiting && !tick) tick = setInterval(countDown, 1000);
     if (!waiting && tick) {
       clearInterval(tick);
@@ -2929,6 +2941,11 @@
 
   async function decide(id, approve) {
     if (!user || answering.has(id)) return;
+    if (id === SHOWCASE) {
+      sample = { ...sample, notice: true, kind: 'Test run', text: approve ? 'Access granted. A real app would now get your ' + listScopes(sample.scopes) + '. Nothing was shared.' : 'Access denied. A real app would get nothing.' };
+      paintNotes();
+      return;
+    }
     const uid = user.id;
     answering.add(id);
     failures.delete(id);
@@ -2972,6 +2989,7 @@
     activitySeq++;
     requests = [];
     notices = [];
+    sample = null;
     details = {};
     feedAt = 0;
     activityReady = false;
@@ -3130,7 +3148,8 @@
     showQr(null);
     setActive(false);
     resetActivity();
-    foldProviders(sessionStorage.getItem('prov') === user.id, true);
+    const prov = sessionStorage.getItem('prov');
+    foldProviders(prov === user.id ? true : prov === user.id + ':none' ? false : null, true);
     delete pendingPhotos.avatar_url;
     delete pendingPhotos.cover_url;
     loadFailed = false;
