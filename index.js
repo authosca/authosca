@@ -2070,7 +2070,174 @@
   $('fingerBtn').addEventListener('click', async () => { if (await prints.open('finger') && openName === 'identity') openSheet('finger'); });
   $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
-  $('setProviders').addEventListener('click', () => openSheet('providers'));
+  $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb); });
+
+// Providers screen: apps, permissions, access logs, data table, cluster map.
+(() => {
+  const sheet = document.getElementById('providersSheet');
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const style = el('style', null, `
+    #providersSheet .pv{flex:1;overflow-y:auto;padding:0 16px 32px}
+    .pv .in{width:100%;margin:10px 0;box-sizing:border-box}
+    .pv h4{margin:20px 4px 8px;color:var(--muted)}
+    .pv .grp{margin-bottom:12px}
+    .pv .app{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+    .pv .logo{flex:none;width:44px;height:44px;border-radius:12px;background:var(--raise);display:grid;place-items:center;font-weight:700}
+    .pv .txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:22px}
+    .pv .txt *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .pv small{color:var(--muted)}
+    .pv table{width:100%;border-collapse:collapse;font-size:.8rem}
+    .pv td,.pv th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+    .pv svg{width:100%;height:220px;color:var(--white-3)}`);
+  document.head.appendChild(style);
+
+  const box = el('div', 'pv');
+  sheet.appendChild(box);
+  let db, rows = [], open = null, query = '', timer;
+  const label = (s) => s.replace(/_/g, ' ');
+
+  const apps = () => {
+    const map = new Map();
+    rows.forEach((r) => {
+      if (!map.has(r.origin)) map.set(r.origin, { ...r, logs: [] });
+      map.get(r.origin).logs.push(r);
+    });
+    return [...map.values()].sort((a, b) => a.app_name.localeCompare(b.app_name));
+  };
+
+  const logo = (a) => {
+    const n = el('span', 'logo', a.app_name[0].toUpperCase());
+    if (a.app_icon) {
+      const img = el('img');
+      img.src = a.app_icon;
+      img.alt = '';
+      img.width = img.height = 44;
+      img.onload = () => n.replaceChildren(img);
+    }
+    return n;
+  };
+
+  const table = (head, body) => {
+    const t = el('table');
+    [head, ...body].forEach((cells, i) => {
+      const tr = t.insertRow();
+      cells.forEach((c) => tr.appendChild(el(i ? 'td' : 'th', null, c)));
+    });
+    return t;
+  };
+
+  // one dot per shared data point, clustered around its app
+  const cluster = (list) => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 320 220');
+    const dot = (x, y, r, tip) => {
+      const c = document.createElementNS(NS, 'circle');
+      Object.entries({ cx: x, cy: y, r, fill: 'currentColor' }).forEach(([k, v]) => c.setAttribute(k, v));
+      c.appendChild(document.createElementNS(NS, 'title')).textContent = tip;
+      svg.appendChild(c);
+    };
+    list.forEach((a, i) => {
+      const t = (i / list.length) * Math.PI * 2;
+      const x = 160 + Math.cos(t) * 115, y = 110 + Math.sin(t) * 80;
+      dot(x, y, 7, a.app_name);
+      const points = a.logs.flatMap((l) => l.granted || []);
+      points.forEach((p, j) => {
+        const u = j * 2.4, d = 11 + j * 1.5;
+        dot(x + Math.cos(u) * d, y + Math.sin(u) * d, 2.5, a.app_name + ': ' + label(p));
+      });
+    });
+    return svg;
+  };
+
+  const detail = (a) => {
+    const back = el('button', 'link-btn', '‹ All apps');
+    back.type = 'button';
+    back.onclick = () => { open = null; paint(); };
+    const toggle = el('button', 'btn btn-primary', a.blocked ? 'Reactivate card' : 'Deactivate card');
+    toggle.type = 'button';
+    toggle.onclick = async () => {
+      toggle.disabled = true;
+      const { error } = await db.rpc('set_app_blocked', { app_origin: a.origin, block: !a.blocked });
+      if (error) { toggle.textContent = 'Failed. Try again.'; toggle.disabled = false; return; }
+      load();
+    };
+    const counts = {};
+    a.logs.forEach((l) => (l.granted || []).forEach((p) => { counts[p] = (counts[p] || 0) + 1; }));
+    const bytes = new Blob([JSON.stringify(a.logs)]).size;
+    box.replaceChildren(back, el('h3', null, a.app_name), el('small', null, a.origin), toggle,
+      el('h4', null, 'Access logs'),
+      table(['When', 'Status', 'Data'], a.logs.map((l) => [new Date(l.created_at).toLocaleString(), l.status, (l.granted || []).map(label).join(', ')])),
+      el('h4', null, 'Data table'),
+      table(['Permission', 'Times shared'], Object.entries(counts).map(([p, n]) => [label(p), String(n)])),
+      el('h4', null, 'Storage'),
+      el('small', null, a.logs.length + ' records, about ' + (bytes / 1024).toFixed(1) + ' KB (read only)'));
+  };
+
+  const list = el('div');
+  const count = el('p', 'set-msg');
+  const map = el('div');
+  const search = el('input', 'in');
+  search.type = 'search';
+  search.placeholder = 'Search apps';
+  search.oninput = () => { query = search.value.trim().toLowerCase(); paintList(); };
+
+  function paintList() {
+    let letter = '', grp;
+    list.replaceChildren();
+    apps().filter((a) => (a.app_name + ' ' + a.origin).toLowerCase().includes(query)).forEach((a) => {
+      const first = a.app_name[0].toUpperCase();
+      if (first !== letter) {
+        letter = first;
+        grp = el('div', 'grp');
+        list.append(el('h4', null, letter), grp);
+      }
+      const row = el('button', 'row app');
+      row.type = 'button';
+      const txt = el('span', 'txt');
+      txt.append(el('span', null, a.app_name + (a.blocked ? ' (off)' : '')), el('small', null, a.origin),
+        el('small', null, a.app_desc || ''));
+      row.append(logo(a), txt, el('span', null, '›'));
+      row.onclick = () => { open = a.origin; paint(); };
+      grp.appendChild(row);
+    });
+    if (!list.firstChild) list.appendChild(el('p', 'set-msg', 'No apps'));
+  }
+
+  function paint() {
+    const all = apps();
+    const current = all.find((a) => a.origin === open);
+    if (current) return detail(current);
+    const shared = rows.filter((r) => r.status === 'approved').length;
+    count.textContent = 'Exports to apps: ' + shared + ' · Denied: ' + rows.filter((r) => r.status === 'denied').length;
+    map.replaceChildren(cluster(all));
+    if (!box.contains(list)) box.replaceChildren(el('h3', null, 'Providers'), count, map, search, list);
+    paintList();
+  }
+
+  async function load() {
+    const { data, error } = await db.rpc('my_providers');
+    if (error) { box.replaceChildren(el('p', 'set-msg', "Couldn't load apps.")); return; }
+    rows = data;
+    paint();
+  }
+
+  window.showProviders = (client) => {
+    db = client;
+    open = null;
+    load();
+    clearInterval(timer);
+    timer = setInterval(() => {
+      if (!sheet.classList.contains('open')) clearInterval(timer);
+      else if (!document.hidden && !open) load();
+    }, 15000);
+  };
+})();
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   $('infoBtn').addEventListener('click', () => (openName === 'about' ? closeSheet() : openSheet('about')));
   $('aboutShade').addEventListener('click', closeSheet);
