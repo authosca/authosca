@@ -221,7 +221,7 @@
     const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
     let kept = input.value;
     const run = (e) => {
-      if (k === 'nickname' && clen(input.value) > NICK_MAX && clen(input.value) >= clen(kept)) {
+      if (k === 'nickname' && ((input.value && !NAME_RE.test(input.value)) || (clen(input.value) > NICK_MAX && clen(input.value) >= clen(kept)))) {
         input.value = kept;
         input.blur();
         input.focus({ preventScroll: true });
