@@ -2118,7 +2118,7 @@
   sheet.appendChild(box);
   const page = el('div', 'pv sheet-body');
   sub.appendChild(page);
-  let db, show, rows = [], pushed = [], open = null, timer;
+  let db, show, rows = [], pushed = [], open = null, timer, live;
   const label = (s) => s.replace(/_/g, ' ');
 
   const apps = () => {
@@ -2176,8 +2176,8 @@
     const name = el('div');
     add(name, el('h3', null, a.app_name), el('span', 'pd-mute', a.origin));
     const counter = (arrow, type) => {
-      const mine = logs.filter((l) => l.type === type);
-      return add(el('span', 'pd-count'), el('span', null, arrow + ' ' + mine.length), el('small', null, size(mine)));
+      const latest = logs.filter((l) => l.type === type).slice(0, 1);
+      return add(el('span', 'pd-count'), el('span', null, arrow), el('small', null, size(latest)));
     };
     const toggle = el('button', 'pd-act' + (a.blocked ? ' on' : ''), a.blocked ? 'Enable' : 'Disable');
     toggle.type = 'button';
@@ -2262,9 +2262,17 @@
     show = openDetail;
     open = null;
     load();
+    live = live || db.channel('app_logs')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'app_logs' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, () => load())
+      .subscribe();
     clearInterval(timer);
     timer = setInterval(() => {
-      if (!sheet.classList.contains('open') && !sub.classList.contains('open')) clearInterval(timer);
+      if (!sheet.classList.contains('open') && !sub.classList.contains('open')) {
+        clearInterval(timer);
+        db.removeChannel(live);
+        live = null;
+      }
       else if (!document.hidden && sheet.classList.contains('open')) load();
     }, 15000);
   };
@@ -2542,7 +2550,7 @@
       node.inert = true;
       setTimeout(() => node.remove(), 420);
     });
-        waiting.forEach((r, i) => {
+            waiting.forEach((r, i) => {
       const key = keyOf(r);
       let node = reqNodes.get(key);
       if (!node) {
