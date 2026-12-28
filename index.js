@@ -756,11 +756,14 @@
     const loadScanner = () => Promise.all([loadLandmarker(), loadRecognizer()]);
 
     async function describe(canvas) {
-      const found = await faceapi
-        .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 }))
-        .withFaceLandmarks()
-        .withFaceDescriptor();
-      return found ? Array.from(found.descriptor) : null;
+      for (const inputSize of [416, 320, 224]) {
+        const found = await faceapi
+          .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize, scoreThreshold: 0.3 }))
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+        if (found) return Array.from(found.descriptor);
+      }
+      return null;
     }
 
     const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
