@@ -97,8 +97,8 @@
     { k: 'sex', label: 'Sex', q: 'What is your sex?', type: 'select', opts: OPT.sex },
     { k: 'religion', label: 'Religion', q: 'What is your religion?', type: 'select', opts: OPT.religion },
     { k: 'languages', label: 'Languages', q: 'Which languages do you speak?', type: 'langs' },
-    { k: 'avatar_url', label: 'Photo', q: 'Add a link to your photo', type: 'url' },
-    { k: 'cover_url', label: 'Cover', q: 'Add a link to your cover', type: 'url' },
+    { k: 'avatar_url', label: 'Photo', q: 'Add your photo', type: 'photo' },
+    { k: 'cover_url', label: 'Cover', q: 'Add your cover', type: 'photo' },
     { k: 'bio', label: 'Bio', q: 'Describe yourself in a line', type: 'bio', max: 120 },
     { k: 'home_address', label: 'Home', q: 'Where do you live?', type: 'address', max: 120 },
     { k: 'work_address', label: 'Work', q: 'Where do you work?', type: 'address', max: 120 },
@@ -212,13 +212,11 @@
     home_address: /[^\p{L}\p{M}\p{N}\s,.#'\u2019\/-]/gu,
     work_address: /[^\p{L}\p{M}\p{N}\s,.#'\u2019\/-]/gu,
     bio: /[<>]/g,
-    avatar_url: /[\s<>"'`\\]/g,
-    cover_url: /[\s<>"'`\\]/g,
   };
 
   function guard(input, k) {
     if (!BLOCKED[k]) return;
-    const clean = (s) => s.replace(UNSAFE, k.endsWith('_url') ? '' : ' ').replace(BLOCKED[k], '');
+    const clean = (s) => s.replace(UNSAFE, ' ').replace(BLOCKED[k], '');
     const max = { nickname: NICK_MAX, legal_name: 80 }[k];
     let kept = input.value;
     const run = (e) => {
@@ -1706,6 +1704,8 @@
       });
       readValue = () => start;
       askBody.appendChild(grp);
+    } else if (f.type === 'photo') {
+      focus = showPhoto(f, start, changed);
     } else if (f.type === 'langs') {
       const picked = new Set(start);
       const chips = el('div', 'chips');
@@ -1745,14 +1745,12 @@
       input.spellcheck = f.type === 'bio';
       if (f.type !== 'bio') input.type = f.type;
       if (f.max && f.k !== 'nickname' && f.k !== 'legal_name') input.maxLength = f.max;
-      if (f.type === 'url') input.placeholder = 'https://';
       if (f.type === 'date') {
         const now = new Date();
         const max = new Date(now.getFullYear() - MIN_AGE, now.getMonth(), now.getDate());
         input.min = '1900-01-01';
         input.max = max.getFullYear() + '-' + String(max.getMonth() + 1).padStart(2, '0') + '-' + String(max.getDate()).padStart(2, '0');
       }
-      if (f.type === 'url') input.maxLength = 300;
       input.value = start;
       guard(input, f.k);
       const extra = () => {
@@ -1773,6 +1771,98 @@
     }
     changed();
     (focus || askBody.querySelector('button')).focus({ preventScroll: true });
+  }
+
+  async function shrinkPhoto(file, square) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const side = Math.min(bmp.width, bmp.height);
+    const sw = square ? side : bmp.width;
+    const sh = square ? side : bmp.height;
+    const scale = Math.min(1, (square ? 512 : 1600) / Math.max(sw, sh));
+    const canvas = el('canvas');
+    canvas.width = Math.round(sw * scale);
+    canvas.height = Math.round(sh * scale);
+    canvas.getContext('2d').drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    return canvas;
+  }
+
+  function dropPhoto(url) {
+    const path = url && url.split('/object/public/photos/')[1];
+    if (path && !Object.values(profile || {}).includes(url)) sb.storage.from('photos').remove([path]);
+  }
+
+  function showPhoto(f, start, changed) {
+    let blob = null;
+    let value = start;
+    const tile = el('button', f.k === 'cover_url' ? 'photo wide' : 'photo');
+    tile.type = 'button';
+    const file = el('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    const paint = (src) => {
+      const img = src ? el('img') : el('span', null, 'Choose photo');
+      if (src) {
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.src = src;
+      }
+      tile.replaceChildren(img);
+      tile.setAttribute('aria-label', (src ? 'Change ' : 'Choose ') + f.label.toLowerCase());
+    };
+    tile.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const picked = file.files[0];
+      file.value = '';
+      if (!picked) return;
+      note(askMsg, '');
+      try {
+        const canvas = await shrinkPhoto(picked, f.k === 'avatar_url');
+        const next = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
+        if (!next) throw new Error('empty');
+        if (!tile.isConnected) return;
+        blob = next;
+        paint(canvas.toDataURL('image/jpeg', 0.85));
+        changed();
+      } catch (_) {
+        note(askMsg, "Couldn't read that photo. Try another.");
+      }
+    });
+    readValue = () => (blob ? 'new' : value);
+    clearExtra = () => {
+      blob = null;
+      value = '';
+      paint('');
+      changed();
+    };
+    addressSubmit = async () => {
+      if (saving || !user || !profile) return;
+      if (!blob) {
+        saveField(f.k, value);
+        return;
+      }
+      const path = crypto.randomUUID() + '.jpg';
+      saving = true;
+      askSave.disabled = true;
+      askBody.inert = true;
+      note(askMsg, '');
+      const bucket = sb.storage.from('photos');
+      const { error } = await bucket.upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+      saving = false;
+      askBody.inert = false;
+      if (error) {
+        note(askMsg, "Couldn't upload. Try again.");
+        askSave.disabled = false;
+        return;
+      }
+      const url = bucket.getPublicUrl(path).data.publicUrl;
+      if (tile.isConnected) await saveField(f.k, url);
+      dropPhoto(url);
+    };
+    paint(start);
+    askBody.append(tile, file);
+    return tile;
   }
 
   async function saveField(k, value) {
@@ -1811,7 +1901,9 @@
       }
       return;
     }
+    const old = profile[k];
     profile = d.profile;
+    if (byKey(k).type === 'photo') dropPhoto(old);
     paintList();
     paintHeader();
     $('infoLive').textContent = byKey(k).label + ' saved.';
