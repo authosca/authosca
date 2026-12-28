@@ -2072,7 +2072,7 @@
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider')); });
 
-// Providers screen: apps, permissions, access logs, data table, cluster map.
+// Providers screen: apps, permissions, access logs, data table.
 (() => {
   const sheet = document.getElementById('providersSheet');
   const sub = document.getElementById('providerSheet');
@@ -2087,12 +2087,31 @@
     .pv h4{margin:20px 4px 8px;color:var(--muted)}
     .pv .grp{background:var(--surface)}
     .pv .pv-app{justify-content:flex-start}
-    .pv .btn{display:block;width:100%;margin:14px 0;border-radius:999px}
     .pv .pv-logo{flex:none;width:28px;height:28px;overflow:hidden;border-radius:8px;background:var(--raise);display:grid;place-items:center;font-size:.8125rem;font-weight:700}
     .pv .pv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .pv table{width:100%;border-collapse:collapse;font-size:.8rem}
-    .pv td,.pv th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
-    .pv svg{width:100%;height:220px;color:var(--white-3)}`);
+    .pv .pd-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+    .pv .pd-head .pv-logo{width:64px;height:64px;border-radius:18px;font-size:1.5rem}
+    .pv .pd-head div{min-width:0;overflow-wrap:anywhere}
+    .pv h3{margin:0;font:500 1.7rem/1.2 var(--serif);color:var(--white)}
+    .pv .pd-mute{color:var(--muted);font-size:.8125rem}
+    .pv .pd-desc{margin:0 0 16px;font-size:.875rem;line-height:1.55}
+    .pv .pd-bar{display:flex;gap:8px;margin-bottom:20px}
+    .pv .pd-count,.pv .pd-act{height:44px;border:0;border-radius:14px;background:var(--surface);color:var(--text)}
+    .pv .pd-count{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:64px;padding:0 8px;font-size:.8125rem;line-height:16px}
+    .pv .pd-count small,.pv .pd-mute small{color:var(--muted)}
+    .pv .pd-act{margin-left:auto;width:42%;font:600 .9375rem var(--sans);cursor:pointer}
+    .pv .pd-act.on{background:var(--white-2);color:var(--bg)}
+    .pv .pd-cols{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:20px;font-size:.6875rem;line-height:22px}
+    .pv .pd-cols ol{margin:0;padding:0;max-height:110px;overflow-y:auto;list-style-position:inside}
+    .pv .pd-cols ol:last-child{list-style:none;text-align:right;white-space:nowrap}
+    .pv .pd-box{height:240px;overflow:auto;padding:8px 16px;border-radius:18px;background:var(--surface)}
+    .pv table{width:100%;border-collapse:collapse;font-size:.8125rem}
+    .pv td,.pv th{padding:10px 0;border-bottom:1px solid var(--line);text-align:left}
+    .pv th{color:var(--muted);font-weight:500}
+    .pv .pd-foot{display:flex;align-items:center;gap:8px;margin-top:20px}
+    .pv .pd-foot div{flex:1;min-width:0;font-size:.8125rem}
+    .pv .pd-io{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface);color:var(--text);cursor:pointer}
+    .pv .pd-io:disabled{opacity:.4;cursor:default}`);
   document.head.appendChild(style);
 
   const box = el('div', 'pv sheet-body');
@@ -2123,60 +2142,86 @@
     return n;
   };
 
-  const table = (head, body) => {
-    const t = el('table');
-    [head, ...body].forEach((cells, i) => {
-      const tr = t.insertRow();
-      cells.forEach((c) => tr.appendChild(el(i ? 'td' : 'th', null, c)));
-    });
-    return t;
+  const when = (v) => {
+    const d = new Date(v);
+    return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).replace(',', '') +
+      ' (' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/, '').toLowerCase() + ')';
   };
-
-  // one dot per shared data point, clustered around its app
-  const cluster = (list) => {
-    const NS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 320 220');
-    const dot = (x, y, r, tip) => {
-      const c = document.createElementNS(NS, 'circle');
-      Object.entries({ cx: x, cy: y, r, fill: 'currentColor' }).forEach(([k, v]) => c.setAttribute(k, v));
-      c.appendChild(document.createElementNS(NS, 'title')).textContent = tip;
-      svg.appendChild(c);
-    };
-    list.forEach((a, i) => {
-      const t = (i / list.length) * Math.PI * 2;
-      const x = 160, y = 110;
-      dot(x, y, 7, a.app_name);
-      const points = a.logs.flatMap((l) => l.granted || []);
-      points.forEach((p, j) => {
-        const u = j * 2.4, d = 28 + j * 6;
-        dot(x + Math.cos(u) * d, y + Math.sin(u) * d, 2.5, a.app_name + ': ' + label(p));
-      });
-    });
-    return svg;
+  const size = (rowsIn) => {
+    const kb = rowsIn.length ? new Blob([JSON.stringify(rowsIn)]).size / 1024 : 0;
+    return kb < 1024 ? kb.toFixed(1) + ' KB' : (kb / 1024).toFixed(1) + ' MB';
+  };
+  const add = (parent, ...kids) => { parent.append(...kids); return parent; };
+  const icon = (d, label) => {
+    const b = el('button', 'pd-io');
+    b.type = 'button';
+    b.setAttribute('aria-label', label);
+    b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+    return b;
   };
 
   const detail = (a) => {
-    const toggle = el('button', 'btn btn-primary', a.blocked ? 'Reactivate card' : 'Deactivate card');
+    const pulls = a.logs.filter((l) => l.status === 'approved');
+    const week = pulls.filter((l) => Date.now() - new Date(l.created_at) < 6048e5);
+    const logs = week.map((l) => ({ at: l.created_at, type: 'Pull', data: l.granted || [] }));
+    const shared = {};
+    pulls.forEach((l) => (l.granted || []).forEach((p) => {
+      shared[p] = shared[p] || { item: label(p), times: 0, last: l.created_at };
+      shared[p].times++;
+    }));
+    const items = Object.values(shared);
+
+    const name = el('div');
+    add(name, el('h3', null, a.app_name), el('span', 'pd-mute', a.origin));
+    const counter = (arrow, type) => {
+      const mine = logs.filter((l) => l.type === type);
+      return add(el('span', 'pd-count'), el('span', null, arrow + ' ' + mine.length), el('small', null, size(mine)));
+    };
+    const toggle = el('button', 'pd-act' + (a.blocked ? ' on' : ''), a.blocked ? 'Enable' : 'Disable');
     toggle.type = 'button';
     toggle.onclick = async () => {
       toggle.disabled = true;
       const { error } = await db.rpc('set_app_blocked', { app_origin: a.origin, block: !a.blocked });
-      if (error) { toggle.textContent = 'Failed. Try again.'; toggle.disabled = false; return; }
+      if (error) { toggle.disabled = false; return; }
       load();
     };
-    const counts = {};
-    a.logs.forEach((l) => (l.granted || []).forEach((p) => { counts[p] = (counts[p] || 0) + 1; }));
-    const bytes = new Blob([JSON.stringify(a.logs)]).size;
+
+    const perms = el('ol');
+    items.forEach((i) => perms.appendChild(el('li', null, i.item.replace(/^./, (c) => c.toUpperCase()))));
+    const history = el('ol');
+    logs.forEach((l) => history.appendChild(add(el('li', null, when(l.at) + ' - '), el('b', null, l.type))));
+
+    const table = el('table');
+    [['Data', 'Shared', 'Last'], ...items.map((i) => [i.item, i.times + '×', new Date(i.last).toLocaleDateString()])].forEach((cells, n) => {
+      const tr = table.insertRow();
+      cells.forEach((c) => tr.appendChild(el(n ? 'td' : 'th', null, c)));
+    });
+
+    const served = a.logs[a.logs.length - 1];
+    const info = add(el('div'), el('span', null, 'Served: ' + when(served.created_at)));
+    const where = [served.agent && agentName(served.agent), served.ip && '(IP: ' + served.ip + ')'].filter(Boolean).join(' ');
+    if (where) info.append(el('br'), where);
+
+    const up = icon('M12 15V4M8 8l4-4 4 4M4 15v5h16v-5', 'Upload info');
+    up.disabled = true;
+    const down = icon('M12 4v11M8 11l4 4 4-4M4 15v5h16v-5', 'Download info');
+    down.onclick = () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify({ app: a.app_name, origin: a.origin, permissions: items, logs }, null, 2)], { type: 'application/json' }));
+      const link = el('a');
+      link.href = url;
+      link.download = a.app_name + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
     sub.setAttribute('aria-label', a.app_name);
-    page.replaceChildren(el('h3', null, a.app_name), el('small', null, a.origin), toggle,
-      el('h4', null, 'Access logs'),
-      table(['When', 'Status', 'Data'], a.logs.map((l) => [new Date(l.created_at).toLocaleString(), l.status, (l.granted || []).map(label).join(', ')])),
-      el('h4', null, 'Data table'),
-      table(['Permission', 'Times shared'], Object.entries(counts).map(([p, n]) => [label(p), String(n)])),
-      el('h4', null, 'Cluster map'), cluster([a]),
-      el('h4', null, 'Storage'),
-      el('small', null, a.logs.length + ' records, about ' + (bytes / 1024).toFixed(1) + ' KB (read only)'));
+    page.replaceChildren(
+      add(el('div', 'pd-head'), logo(a), name),
+      el('p', 'pd-desc', (a.app_desc || '').split(/\s+/).slice(0, 35).join(' ')),
+      add(el('div', 'pd-bar'), counter('↑', 'Push'), counter('↓', 'Pull'), toggle),
+      add(el('div', 'pd-cols'), perms, history),
+      add(el('div', 'pd-box'), table),
+      add(el('div', 'pd-foot'), info, up, down));
   };
 
   const list = el('div');
@@ -2202,7 +2247,7 @@
   async function load() {
     const { data, error } = await db.rpc('my_providers');
     if (error) {
-      (sub.classList.contains('open') ? page : box).replaceChildren(el('p', 'set-msg', "Couldn't load apps."));
+      if (!sub.classList.contains('open')) box.replaceChildren(el('p', 'set-msg', "Couldn't load apps."));
       return;
     }
     rows = data;
@@ -2509,7 +2554,7 @@
         if (r.official || r.notice) fillNotice(node, r);
         else fillRequest(node, r);
       }
-      node.classList.toggle('front', i === 0);
+            node.classList.toggle('front', i === 0);
       node.inert = i > 0;
     });
     const open = waiting.length > 0;
@@ -2574,7 +2619,7 @@
     notices = (data.notices || []).map((n) => ({ ...n, notice: true }));
   }
 
-    async function loadActivity() {
+  async function loadActivity() {
     if (!user) return;
     const uid = user.id;
     const seq = ++activitySeq;
