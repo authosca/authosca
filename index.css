@@ -576,3 +576,5 @@ div.row { cursor: default; }
 .phone.has-flag .in { padding-left: 48px; }
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
+.pv .pd-box td, .pv .pd-box th { padding-right: 12px; vertical-align: top; }
+.pv .pd-box table table td, .pv .pd-box table table th { white-space: nowrap; }

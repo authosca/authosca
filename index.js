@@ -2215,17 +2215,41 @@
       history.appendChild(add(el('li', null, when(l.at) + ' '), way));
     });
     const store = stores.find((x) => x.origin === a.origin) || { data: {}, editable: {} };
-    const entries = Object.entries(store.data);
-    const table = el('table');
-    [['Key', 'Value'], ...entries.map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])].forEach((cells, n) => {
-      const tr = table.insertRow();
-      cells.forEach((c) => tr.appendChild(el(n ? 'td' : 'th', null, c)));
-    });
-    if (!entries.length) {
-      const cell = table.insertRow().insertCell();
-      cell.colSpan = 2;
-      cell.textContent = 'No saved data';
-    }
+        // Apps decide the shape: lists of records become rows and columns, anything nested becomes a table inside its cell
+    const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const grid = (head, lines) => {
+      const t = el('table');
+      [head, ...lines].forEach((cells, n) => {
+        const tr = t.insertRow();
+        cells.forEach((c) => {
+          const cell = el(n ? 'td' : 'th');
+          cell.append(c);
+          tr.appendChild(cell);
+        });
+      });
+      return t;
+    };
+    const cellOf = (v, depth) => {
+      if (v === undefined) return '';
+      if (v === null || typeof v !== 'object') return String(v);
+      if (depth > 5) return JSON.stringify(v);
+      const list = Object.entries(v);
+      if (!list.length) return '—';
+      if (list.every(([, x]) => isPlain(x))) {
+        const cols = [...new Set(list.flatMap(([, x]) => Object.keys(x)))];
+        const lines = list.map(([name, x]) => {
+          const values = cols.map((k) => cellOf(Object.hasOwn(x, k) ? x[k] : undefined, depth + 1));
+          return Array.isArray(v) ? values : [name, ...values];
+        });
+        return grid(Array.isArray(v) ? cols : ['Name', ...cols], lines);
+      }
+      if (Array.isArray(v)) {
+        return v.every((x) => x === null || typeof x !== 'object') ? v.join(', ') : grid(['Value'], v.map((x) => [cellOf(x, depth + 1)]));
+      }
+      return grid(['Key', 'Value'], list.map(([k, x]) => [k, cellOf(x, depth + 1)]));
+    };
+    const empty = !Object.keys(store.data).length;
+    const table = empty ? grid(['Key', 'Value'], [['No saved data', '']]) : cellOf(store.data, 0);
 
     const served = a.logs[a.logs.length - 1];
     const info = add(el('div'), el('span', null, 'Served: ' + when(served.created_at)));
