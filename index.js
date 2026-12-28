@@ -2982,12 +2982,20 @@
     paintNotes();
   }
 
-  let revealed = false;
+  let revealed = false, flipping = false, turn = 0;
+  async function holdPower() {
+    const mine = ++turn;
+    toggle.disabled = true;
+    const running = heroSlide.getAnimations({ subtree: true }).filter((a) => a.transitionProperty);
+    await Promise.allSettled(running.map((a) => a.finished));
+    if (mine === turn) toggle.disabled = !revealed || !cardId || flipping;
+  }
   function syncQr() {
     const on = revealed && cardActive && !!$('cardQr').firstChild;
     heroSlide.classList.toggle('qr-on', on);
     heroSlide.classList.toggle('lit', revealed && cardActive);
     $('cardQr').setAttribute('aria-hidden', String(!on));
+    holdPower();
   }
 
   function showQr(text) {
@@ -3030,7 +3038,6 @@
     cardId = d.card_id;
     showQr(d.card_id);
     setActive(d.status === 'enabled');
-    toggle.disabled = false;
     await Promise.all([loadActivity(), loadProfile()]);
   }
 
@@ -3044,12 +3051,13 @@
     if (!cardId) return;
     const next = !cardActive;
     const uid = user && user.id;
-    toggle.disabled = true;
+    flipping = true;
     setActive(next);
     const d = await call('set_status', { enabled: next });
+    flipping = false;
     if (!user || user.id !== uid) return;
     if (d.error) setActive(!next);
-    toggle.disabled = false;
+    holdPower();
   }
   toggle.addEventListener('click', flipCard);
 
