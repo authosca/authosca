@@ -553,6 +553,12 @@ div.row { cursor: default; }
 .siv-icon#sivFace[data-state="busy"]::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fff calc(var(--fill, 0) * 360deg), var(--line) 0); -webkit-mask: radial-gradient(closest-side, transparent 90%, #000 92%); mask: radial-gradient(closest-side, transparent 90%, #000 92%); }
 .siv-icon[data-state="done"] { background: var(--white-grad); color: #101211; }
 .siv-icon[data-state="error"] { color: #fff; animation: shake 0.4s ease; }
+.siv-shut { opacity: 0; }
+.siv-icon#sivFace[data-blink] { animation: none; }
+.siv-icon[data-blink] .siv-eyes { animation: eyes-open 1s steps(1) infinite; }
+.siv-icon[data-blink] .siv-shut { animation: eyes-shut 1s steps(1) infinite; }
+@keyframes eyes-open { 60% { opacity: 0; } 85% { opacity: 1; } }
+@keyframes eyes-shut { 60% { opacity: 1; } 85% { opacity: 0; } }
 #sivVideo { position: absolute; bottom: 0; left: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 @keyframes pulse { 50% { opacity: 0.6; } }
 @keyframes shake { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }

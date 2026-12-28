@@ -300,6 +300,7 @@
     const NEEDED = 8;
     const BANGS_LIMIT = 10;
     const MAX_MISSES = 4;
+    const BLINK_MS = 4000;
     const FACE_MATCH = 35;
     const NAMES = { finger: 'Fingerprint', face: 'Faceprint' };
     const STEPS = {
@@ -831,6 +832,37 @@
       ).length >= 2;
     }
 
+    const span = (p, a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
+    const eyeOpen = (p) => (span(p, 159, 145) / span(p, 33, 133) + span(p, 386, 374) / span(p, 362, 263)) / 2;
+    const tall = (p) => span(p, 10, 152) / span(p, 234, 454);
+    const points = (p) => p.slice(0, 478).map((q) => [q.x, q.y, q.z]);
+
+    async function blinked(at, template, open, shape) {
+      sivSay('Hold still');
+      await wait(400 + Math.random() * 1200);
+      if (at !== checking) return false;
+      sivSay('Blink now');
+      sivIcon('face').setAttribute('data-blink', '');
+      const until = Date.now() + BLINK_MS;
+      let ready = false;
+      let shut = false;
+      while (at === checking && Date.now() < until) {
+        if (grab()) {
+          const faces = detector.detect(work).faceLandmarks;
+          if (faces.length !== 1) return false;
+          const p = faces[0];
+          const eyes = eyeOpen(p);
+          if (Math.abs(tall(p) / shape - 1) < 0.1) {
+            if (!ready) ready = eyes > open * 0.8;
+            else if (!shut) shut = eyes < open * 0.55;
+            else if (eyes > open * 0.8) return distance(template.points, buildFace([points(p)]).points) <= FACE_MATCH;
+          }
+        }
+        await wait(40);
+      }
+      return false;
+    }
+
     function checkFace(stats) {
       const faces = detector.detect(work).faceLandmarks;
       if (!faces.length) return { tip: stats.light < 45 ? 'Move to light area' : 'Show your face' };
@@ -851,7 +883,7 @@
       const roll = Math.atan2(p[263].y - p[33].y, p[263].x - p[33].x);
       if (Math.abs(roll) > 0.26) return { tip: 'Keep your head level' };
       const gap = (a, b) => Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y);
-      if ((gap(159, 145) / gap(33, 133) + gap(386, 374) / gap(362, 263)) / 2 < 0.08) return { tip: 'Open your eyes' };
+      if (eyeOpen(p) < 0.08) return { tip: 'Open your eyes' };
       if (gap(13, 14) / gap(61, 291) > 0.35) return { tip: 'Close your mouth' };
       const left = patch(p[50]);
       const right = patch(p[280]);
@@ -861,7 +893,7 @@
         return { tip: 'Move your bangs up' };
       }
       if (stats.moved > 16) return { tip: 'Hold still' };
-      return { sample: p.slice(0, 478).map((q) => [q.x, q.y, q.z]) };
+      return { sample: points(p), eyes: eyeOpen(p), shape: tall(p) };
     }
 
     function buildFace(list) {
@@ -952,6 +984,7 @@
     function mark(kind, state) {
       const icon = sivIcon(kind);
       icon.dataset.state = state;
+      icon.removeAttribute('data-blink');
       icon.style.setProperty('--fill', '0');
       icon.disabled = state === 'done' || state === 'busy';
     }
@@ -961,6 +994,7 @@
       checking++;
       stopCamera();
       sivVideo.srcObject = null;
+      sivSay('');
       siv.classList.remove('open');
       siv.toggleAttribute('inert', true);
       const done = finish;
@@ -981,19 +1015,41 @@
       sivVideo.srcObject = media;
       await sivVideo.play();
       await ready;
-      const until = Date.now() + 20000;
+      const until = Date.now() + 30000;
+      let eyes = [];
+      let shape = 0;
       while (at === checking && Date.now() < until) {
         source = sivVideo;
         const found = grab() ? checkFace(measure()) : null;
         if (found && found.sample) {
           misses = 0;
           samples.push(found.sample);
+          eyes.push(found.eyes);
+          shape = found.shape;
+          sivSay('Hold still');
         } else if (found) {
-          if (++misses > MAX_MISSES) samples = [];
+          if (++misses > MAX_MISSES) {
+            samples = [];
+            eyes = [];
+          }
           sivSay(found.tip);
         }
         sivIcon('face').style.setProperty('--fill', String(samples.length / NEEDED));
-        if (samples.length >= NEEDED) return buildFace(samples);
+        if (samples.length >= NEEDED) {
+          const template = buildFace(samples);
+          const open = eyes.sort((a, b) => a - b)[Math.floor(eyes.length / 2)];
+          const passed = await blinked(at, template, open, shape);
+          sivIcon('face').removeAttribute('data-blink');
+          if (passed) return template;
+          samples = [];
+          eyes = [];
+          if (at !== checking) break;
+          sivSay('Let\u2019s try that again');
+          mark('face', 'error');
+          await wait(900);
+          if (at !== checking) break;
+          mark('face', 'busy');
+        }
         await wait(80);
       }
       return null;
@@ -1043,10 +1099,12 @@
         if (working || at !== checking || !left.has(k)) return;
         working = true;
         only(k);
+        sivSay('');
         mark(k, 'busy');
         let ok = false;
         try {
           const value = k === 'finger' ? await assert(d.options) : await scanOnce(at);
+          if (!value && at === checking) sivSay('Not verified. Tap the icon to try again.');
           if (value && at === checking) {
             const reply = await request('check_' + k, { value });
             ok = !!reply.passed;
