@@ -1422,10 +1422,13 @@
 
   const addressPart = (s) => strip(String(s || '').replace(/&/g, 'and').replace(BLOCKED.home_address, ' '));
 
+  const addressMemory = {};
+
   function showAddress(f) {
     const slot = f.k === 'home_address' ? 'home' : 'work';
     const stored = current(f.k);
-    const known = account && account[slot];
+    const known = (account && account[slot]) || addressMemory[f.k];
+    let noProvince = false;
     const parts = known && known.line === stored ? { ...known } : {};
     const key = f.k;
 
@@ -1437,7 +1440,7 @@
       clearExtra = null;
 
       const trail = el('div', 'chips trail');
-      [['country', parts.country && flag(parts.country) + ' ' + countryName(parts.country)], ['province', parts.province], ['city', parts.city]].forEach(([to, text]) => {
+      [['country', parts.country && flag(parts.country) + ' ' + countryName(parts.country)], ['province', parts.country && !noProvince && (parts.province || 'Choose province')], ['city', parts.country && (parts.city || 'Choose city')], ['street', parts.city && 'Street: ' + (parts.street1 || 'add')]].forEach(([to, text]) => {
         if (to === name || !text) return;
         const c = el('button', 'chip', text);
         c.type = 'button';
@@ -1462,6 +1465,7 @@
 
       if (name === 'country') {
         askBody.append(picker(countryOpts(ALL_CODES), parts.country, 'Search countries', (o) => {
+          noProvince = noProvince && o.value === parts.country;
           if (o.value !== parts.country) Object.assign(parts, { province: '', provinceCode: '', city: '' });
           parts.country = o.value;
           step('province');
@@ -1485,6 +1489,7 @@
         if (!alive()) return;
         wait.remove();
         if (opts && !opts.length && name === 'province') {
+          noProvince = true;
           Object.assign(parts, { province: '', provinceCode: '' });
           step('city');
           return;
@@ -1526,7 +1531,7 @@
       let cleared = false;
       const removing = () => cleared && !!stored && !addressPart(one.value) && !addressPart(two.value);
       const line = () => [one.value, two.value, parts.city, parts.province, countryName(parts.country)].map(addressPart).filter(Boolean).join(', ');
-      const check = () => { askSave.disabled = saving || (addressPart(one.value) ? line() === stored : !removing()); };
+      const check = () => { parts.street1 = one.value; parts.street2 = two.value; askSave.disabled = saving || (addressPart(one.value) ? line() === stored : !removing()); };
       clearExtra = () => {
         cleared = true;
         check();
@@ -1565,6 +1570,8 @@
         }
         account = d.account;
       }
+      if (line) addressMemory[key] = { ...parts, line };
+      else delete addressMemory[key];
       saveField(key, line);
     };
 
