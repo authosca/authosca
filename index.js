@@ -2084,7 +2084,6 @@
   };
   const style = el('style', null, `
     :is(#providersSheet,#providerSheet) .pv{flex:1;width:100%;max-width:440px;margin-inline:auto;padding-top:8px}
-    .pv .in{margin:0 0 20px;background:var(--surface)}
     .pv h4{margin:20px 4px 8px;color:var(--muted)}
     .pv .grp{background:var(--surface)}
     .pv .pv-app{justify-content:flex-start}
@@ -2100,7 +2099,7 @@
   sheet.appendChild(box);
   const page = el('div', 'pv sheet-body');
   sub.appendChild(page);
-  let db, show, rows = [], open = null, query = '', timer;
+  let db, show, rows = [], open = null, timer;
   const label = (s) => s.replace(/_/g, ' ');
 
   const apps = () => {
@@ -2181,36 +2180,22 @@
   };
 
   const list = el('div');
-  const search = el('input', 'in');
-  search.type = 'search';
-  search.placeholder = 'Search apps';
-  search.oninput = () => { query = search.value.trim().toLowerCase(); paintList(); };
-
   function paintList() {
-    let letter = '', grp;
-    list.replaceChildren();
-    apps().filter((a) => (a.app_name + ' ' + a.origin).toLowerCase().includes(query)).forEach((a) => {
-      const first = a.app_name[0].toUpperCase();
-      if (first !== letter) {
-        letter = first;
-        grp = el('div', 'grp');
-        grp.setAttribute('role', 'group');
-        grp.setAttribute('aria-label', letter);
-        list.append(grp);
-      }
+    const grp = el('div', 'grp');
+    apps().forEach((a) => {
       const row = el('button', 'row pv-app');
       row.type = 'button';
       row.append(logo(a), el('span', 'pv-name', a.app_name + (a.blocked ? ' (off)' : '')));
       row.onclick = () => { open = a.origin; detail(a); page.scrollTop = 0; show(); };
       grp.appendChild(row);
     });
-    if (!list.firstChild) list.appendChild(el('p', 'set-msg', 'No apps'));
+    list.replaceChildren(grp.firstChild ? grp : el('p', 'set-msg', 'No apps'));
   }
 
   function paint() {
     const current = apps().find((a) => a.origin === open);
     if (current) detail(current);
-    if (!box.contains(list)) box.replaceChildren(search, list);
+    if (!box.contains(list)) box.replaceChildren(list);
     paintList();
   }
 
