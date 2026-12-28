@@ -2986,6 +2986,7 @@
   function syncQr() {
     const on = revealed && cardActive && !!$('cardQr').firstChild;
     heroSlide.classList.toggle('qr-on', on);
+    heroSlide.classList.toggle('lit', revealed && cardActive);
     $('cardQr').setAttribute('aria-hidden', String(!on));
   }
 

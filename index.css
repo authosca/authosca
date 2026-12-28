@@ -402,6 +402,8 @@ html.splash-on .app .hop { animation: none; }
 .f4 { right: -13%; top: 22%; }
 .f5 { right: 5%; top: -1%; }
 .f6 { right: -4.5%; top: 68%; }
+.home .fi { opacity: 0.35; transition: opacity 0.6s ease, color 0.6s ease, filter 0.6s ease; }
+.home .lit .fi { opacity: 1; color: var(--text); filter: drop-shadow(0 0 6px currentColor); }
 .top > .round { width: 44px; height: 44px; }
 .top > .round svg { width: 22px; height: 22px; stroke-width: 2.2; }
 #profileSheet { background: var(--bg); }
