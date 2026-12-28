@@ -314,12 +314,14 @@
   const prints = (() => {
     const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
     const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+    const RECOG = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15';
     const SIZE = 480;
     const NEEDED = 8;
     const BANGS_LIMIT = 10;
     const MAX_MISSES = 4;
     const BLINK_MS = 4000;
-    const FACE_MATCH = 35;
+    const FACE_GAP = 0.5;
+    const BLINK_GAP = 0.55;
     const NAMES = { finger: 'Fingerprint', face: 'Faceprint' };
     const STEPS = {
       finger: ['Register your fingerprint', 'Verify it again', 'Save'],
@@ -357,6 +359,13 @@
     let landmarker = null;
     let detector = null;
     let library = null;
+    let recognizer = null;
+    let faceapi = null;
+    const shots = [0, 1, 2].map(() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = SIZE;
+      return c;
+    });
     let samples = [];
     let previous = null;
     let covered = 0;
@@ -395,7 +404,7 @@
       saved = d.prints;
       twoStep = d.twoStep || {};
       paintRows();
-      if (twoStep.face) loadLandmarker().catch(() => {});
+      if (twoStep.face) loadScanner().catch(() => {});
       return true;
     }
 
@@ -730,6 +739,49 @@
       return landmarker;
     }
 
+    function loadRecognizer() {
+      if (!recognizer) {
+        recognizer = import(RECOG + '/dist/face-api.esm.js').then(async (lib) => {
+          await Promise.all([lib.nets.tinyFaceDetector, lib.nets.faceLandmark68Net, lib.nets.faceRecognitionNet].map((net) => net.loadFromUri(RECOG + '/model')));
+          faceapi = lib;
+          await describe(shots[0]);
+        }).catch((err) => {
+          recognizer = null;
+          throw err;
+        });
+      }
+      return recognizer;
+    }
+
+    const loadScanner = () => Promise.all([loadLandmarker(), loadRecognizer()]);
+
+    async function describe(canvas) {
+      const found = await faceapi
+        .detectSingleFace(canvas, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 }))
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+      return found ? Array.from(found.descriptor) : null;
+    }
+
+    const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+
+    function keepShot() {
+      const n = samples.length - 1;
+      if (n % 3 === 0 && n / 3 < shots.length) shots[n / 3].getContext('2d').drawImage(work, 0, 0);
+    }
+
+    async function makeTemplate(list) {
+      const data = buildFace(list);
+      const found = [];
+      for (const shot of shots) {
+        const d = await describe(shot);
+        if (d) found.push(d);
+      }
+      if (found.length < 2) return null;
+      data.desc = found[0].map((_, i) => Math.round((found.reduce((s, d) => s + d[i], 0) / found.length) * 1e5) / 1e5);
+      return data;
+    }
+
     function restartFace(step, message) {
       stopCamera();
       say('');
@@ -772,7 +824,7 @@
       try {
         await video.play();
         say('Loading scanner');
-        await loadLandmarker();
+        await loadScanner();
       } catch (_) {
         if (at === session) restartFace(step, "Scanner didn't load. Check your connection.");
         return;
@@ -864,7 +916,9 @@
       const until = Date.now() + BLINK_MS;
       let ready = false;
       let shut = false;
-      while (at === checking && Date.now() < until) {
+      let reopened = false;
+      let tries = 0;
+      while (at === checking && (reopened ? tries < 4 : Date.now() < until)) {
         if (grab()) {
           const faces = detector.detect(work).faceLandmarks;
           if (faces.length !== 1) return false;
@@ -873,7 +927,12 @@
           if (Math.abs(tall(p) / shape - 1) < 0.1) {
             if (!ready) ready = eyes > open * 0.8;
             else if (!shut) shut = eyes < open * 0.55;
-            else if (eyes > open * 0.8) return distance(template.points, buildFace([points(p)]).points) <= FACE_MATCH;
+            else if (eyes > open * 0.8) reopened = true;
+          }
+          if (reopened) {
+            tries++;
+            const now = await describe(work);
+            if (now && gap(template.desc, now) <= BLINK_GAP) return at === checking;
           }
         }
         await wait(40);
@@ -940,37 +999,23 @@
       return { v: 1, points };
     }
 
-    const RIGID = [10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 33, 133, 362, 263, 234, 454, 127, 356, 93, 323, 132, 361, 58, 288, 172, 397, 152, 70, 300, 105, 334, 129, 358, 98, 327];
-
-    function aligned(points) {
-      const at = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
-      const minus = (a, b) => a.map((v, i) => v - b[i]);
-      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-      const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
-      const side = minus(at(454), at(234));
-      const x = unit(side);
-      const down = minus(at(152), at(10));
-      const y = unit(minus(down, x.map((v) => v * dot(down, x))));
-      const scale = 1000 / (Math.hypot(...side) || 1);
-      const flat = RIGID.map((i) => [dot(at(i), x) * scale, dot(at(i), y) * scale]);
-      const mid = [0, 1].map((a) => flat.reduce((s, p) => s + p[a], 0) / flat.length);
-      return flat.map((p) => [p[0] - mid[0], p[1] - mid[1]]);
-    }
-
-    function distance(a, b) {
-      const q = aligned(b);
-      return Math.sqrt(aligned(a).reduce((s, p, i) => s + (p[0] - q[i][0]) ** 2 + (p[1] - q[i][1]) ** 2, 0) / q.length);
-    }
-
-    function finishScan(step, data) {
+    async function finishScan(step, list) {
+      const at = session;
       stopCamera();
+      say('Checking');
+      const data = await makeTemplate(list).catch(() => null);
+      if (at !== session) return;
       say('');
+      if (!data) {
+        restartFace(step, "Couldn't read your face. Try again.");
+        return;
+      }
       if (!step) {
         first = data;
         faceButtons(1, 'Scan again', confirmScan, true);
         return;
       }
-      if (distance(first.points, data.points) > FACE_MATCH) {
+      if (gap(first.desc, data.desc) > FACE_GAP) {
         restartFace(1, "That didn't match your first scan. Try again.");
         return;
       }
@@ -991,9 +1036,10 @@
       if (check && check.sample) {
         misses = 0;
         samples.push(check.sample);
+        keepShot();
         say('Hold still ' + Math.round((samples.length / NEEDED) * 100) + '%');
         if (samples.length >= NEEDED) {
-          finishScan(step, buildFace(samples));
+          finishScan(step, samples);
           return;
         }
       } else if (check) {
@@ -1031,7 +1077,7 @@
 
     async function scanOnce(at) {
       fail('face', '');
-      const ready = loadLandmarker();
+      const ready = loadScanner();
       ready.catch(() => {});
       const media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
       if (at !== checking) {
@@ -1051,6 +1097,7 @@
         if (found && found.sample) {
           misses = 0;
           samples.push(found.sample);
+          keepShot();
           eyes.push(found.eyes);
           shape = found.shape;
           sivSay('Hold still');
@@ -1063,9 +1110,10 @@
         }
         sivIcon('face').style.setProperty('--fill', String(samples.length / NEEDED));
         if (samples.length >= NEEDED) {
-          const template = buildFace(samples);
+          const template = await makeTemplate(samples);
+          if (at !== checking) break;
           const open = eyes.sort((a, b) => a - b)[Math.floor(eyes.length / 2)];
-          const passed = await blinked(at, template, open, shape);
+          const passed = !!template && await blinked(at, template, open, shape);
           sivIcon('face').removeAttribute('data-blink');
           if (passed) return template;
           samples = [];
