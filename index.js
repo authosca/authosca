@@ -2761,8 +2761,7 @@
     } catch (_) {}
   }
   function dismiss(key) {
-    if (key === 'notice:' + SHOWCASE) sample = null;
-    else remember('dismissed', [key]);
+    remember('dismissed', [key]);
     paintNotes();
   }
   const noteTime = (r) => Date.parse(r.official && !r.notice ? user && user.created_at : r.created_at) || 0;
@@ -2874,7 +2873,7 @@
   function paintStack() {
     const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
-    const waiting = [...pending, ...(sample && sample.notice ? [sample] : []), ...news];
+    const waiting = [...pending, ...news];
     const ids = new Set(waiting.map(keyOf));
     reqNodes.forEach((node, id) => {
       if (ids.has(id)) return;
@@ -2942,7 +2941,7 @@
   async function decide(id, approve) {
     if (!user || answering.has(id)) return;
     if (id === SHOWCASE) {
-      sample = { ...sample, notice: true, kind: 'Test run', text: approve ? 'Access granted. A real app would now get your ' + listScopes(sample.scopes) + '. Nothing was shared.' : 'Access denied. A real app would get nothing.' };
+      sample = null;
       paintNotes();
       return;
     }
