@@ -2209,8 +2209,11 @@
     const perms = el('ol');
     items.forEach((i) => perms.appendChild(el('li', null, i.item.replace(/^./, (c) => c.toUpperCase()))));
     const history = el('ol');
-    logs.forEach((l) => history.appendChild(add(el('li', null, when(l.at) + ' - '), el('b', null, l.type))));
-
+    logs.forEach((l) => {
+      const way = el('b', null, l.type === 'Push' ? '↑' : '↓');
+      way.setAttribute('aria-label', l.type);
+      history.appendChild(add(el('li', null, when(l.at) + ' '), way));
+    });
     const store = stores.find((x) => x.origin === a.origin) || { data: {}, editable: {} };
     const entries = Object.entries(store.data);
     const table = el('table');
