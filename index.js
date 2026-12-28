@@ -2098,18 +2098,24 @@
     .pv .pd-bar{display:flex;gap:8px;margin-bottom:20px}
     .pv .pd-count,.pv .pd-act{height:44px;border:0;border-radius:14px;background:var(--surface);color:var(--text)}
     .pv .pd-count{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:64px;padding:0 8px;font-size:.8125rem;line-height:16px}
-    .pv .pd-count small,.pv .pd-mute small{color:var(--muted)}
+    .pv .pd-mute small{color:var(--muted)}
     .pv .pd-act{margin-left:auto;width:42%;font:600 .9375rem var(--sans);cursor:pointer}
     .pv .pd-act.on{background:var(--white-2);color:var(--bg)}
     .pv .pd-cols{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:20px;font-size:.6875rem;line-height:22px}
     .pv .pd-cols ol{margin:0;padding:0;max-height:110px;overflow-y:auto;list-style-position:inside}
+    .pv .pd-cols ol{scrollbar-width:none}
+    .pv .pd-cols ol::-webkit-scrollbar{display:none}
     .pv .pd-cols ol:last-child{list-style:none;text-align:right;white-space:nowrap}
     .pv .pd-box{height:240px;overflow:auto;padding:8px 16px;border-radius:18px;background:var(--surface)}
     .pv table{width:100%;border-collapse:collapse;font-size:.8125rem}
     .pv td,.pv th{padding:10px 0;border-bottom:1px solid var(--line);text-align:left}
     .pv th{color:var(--muted);font-weight:500}
     .pv .pd-foot{display:flex;align-items:center;gap:8px;margin-top:20px}
-    .pv .pd-foot div{flex:1;min-width:0;font-size:.8125rem}
+    .pv .pd-foot div{flex:1;min-width:0;font-size:.8125rem;color:var(--muted)}
+    .pv .pd-count.lit{color:var(--text)}
+    .pv .pd-count{color:var(--muted)}
+    .pv .pd-count small{color:inherit}
+    .pv td{overflow-wrap:anywhere}
     .pv .pd-io{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--surface);color:var(--text);cursor:pointer}
     .pv .pd-io:disabled{opacity:.4;cursor:default}`);
   document.head.appendChild(style);
@@ -2119,6 +2125,10 @@
   const page = el('div', 'pv sheet-body');
   sub.appendChild(page);
   let db, show, rows = [], pushed = [], open = null, timer, live;
+  let stores = [], primed = false;
+  const seen = new Map(), manual = new Map(), FADE = 2500;
+  const kbText = (bytes) => (bytes / 1024).toFixed(1) + ' KB';
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const label = (s) => s.replace(/_/g, ' ');
 
   const apps = () => {
@@ -2147,10 +2157,6 @@
     return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).replace(',', '') +
       ' (' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/, '').toLowerCase() + ')';
   };
-  const size = (rowsIn) => {
-    const kb = rowsIn.reduce((n, r) => n + (r.bytes ?? new Blob([JSON.stringify(r)]).size), 0) / 1024;
-    return kb < 1024 ? kb.toFixed(1) + ' KB' : (kb / 1024).toFixed(1) + ' MB';
-  };
   const add = (parent, ...kids) => { parent.append(...kids); return parent; };
   const icon = (d, label) => {
     const b = el('button', 'pd-io');
@@ -2176,8 +2182,20 @@
     const name = el('div');
     add(name, el('h3', null, a.app_name), el('span', 'pd-mute', a.origin));
     const counter = (arrow, type) => {
-      const latest = logs.filter((l) => l.type === type).slice(0, 1);
-      return add(el('span', 'pd-count'), el('span', null, arrow), el('small', null, size(latest)));
+      const key = a.origin + '|' + type;
+      const latest = logs.find((l) => l.type === type);
+      let t0 = latest ? seen.get(key + '|' + latest.at) || 0 : 0;
+      let bytes = latest ? latest.bytes ?? new Blob([JSON.stringify(latest)]).size : 0;
+      const own = manual.get(key);
+      if (own && own.at > t0) { t0 = own.at; bytes = own.bytes; }
+      const elapsed = Date.now() - t0;
+      const value = el('small', null, kbText(elapsed < FADE ? bytes : 0));
+      const node = add(el('span', 'pd-count'), el('span', null, arrow), value);
+      if (elapsed < FADE) {
+        const fade = node.animate([{ color: 'var(--text)' }, { color: 'var(--muted)' }], { duration: FADE, delay: -elapsed, fill: 'both', easing: 'ease-in' });
+        fade.onfinish = () => { value.textContent = kbText(0); };
+      }
+      return node;
     };
     const toggle = el('button', 'pd-act' + (a.blocked ? ' on' : ''), a.blocked ? 'Enable' : 'Disable');
     toggle.type = 'button';
@@ -2193,11 +2211,18 @@
     const history = el('ol');
     logs.forEach((l) => history.appendChild(add(el('li', null, when(l.at) + ' - '), el('b', null, l.type))));
 
+    const store = stores.find((x) => x.origin === a.origin) || { data: {}, editable: {} };
+    const entries = Object.entries(store.data);
     const table = el('table');
-    [['Data', 'Shared', 'Last'], ...items.map((i) => [i.item, i.times + '×', new Date(i.last).toLocaleDateString()])].forEach((cells, n) => {
+    [['Key', 'Value'], ...entries.map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])].forEach((cells, n) => {
       const tr = table.insertRow();
       cells.forEach((c) => tr.appendChild(el(n ? 'td' : 'th', null, c)));
     });
+    if (!entries.length) {
+      const cell = table.insertRow().insertCell();
+      cell.colSpan = 2;
+      cell.textContent = 'No saved data';
+    }
 
     const served = a.logs[a.logs.length - 1];
     const info = add(el('div'), el('span', null, 'Served: ' + when(served.created_at)));
@@ -2205,15 +2230,46 @@
     if (where) info.append(el('br'), where);
 
     const up = icon('M12 15V4M8 8l4-4 4 4M4 15v5h16v-5', 'Upload info');
-    up.disabled = true;
+    const note = el('p', 'set-msg');
+    note.setAttribute('role', 'status');
+    const picker = el('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.hidden = true;
+    const editableKeys = Object.keys(store.editable);
+    up.disabled = !editableKeys.length;
+    up.onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      picker.value = '';
+      if (!file) return;
+      let patch;
+      try {
+        if (file.size > 60000) throw new Error('File is too large.');
+        const parsed = JSON.parse(await file.text());
+        patch = isObj(parsed) && isObj(parsed.data) ? parsed.data : parsed;
+        if (!isObj(patch)) throw new Error('File must contain a JSON object.');
+      } catch (e) {
+        note.textContent = e instanceof SyntaxError ? 'Not a valid JSON file.' : e.message;
+        return;
+      }
+      const { error } = await db.rpc('set_my_app_data', { app_origin: a.origin, patch });
+      if (error) { note.textContent = error.message; return; }
+      manual.set(a.origin + '|Push', { at: Date.now(), bytes: file.size });
+      load();
+    };
     const down = icon('M12 4v11M8 11l4 4 4-4M4 15v5h16v-5', 'Download info');
     down.onclick = () => {
-      const url = URL.createObjectURL(new Blob([JSON.stringify({ app: a.app_name, origin: a.origin, permissions: items, logs }, null, 2)], { type: 'application/json' }));
+      const editableNow = Object.fromEntries(editableKeys.filter((k) => Object.hasOwn(store.data, k)).map((k) => [k, store.data[k]]));
+      const text = JSON.stringify({ app: a.app_name, origin: a.origin, template: store.editable, data: editableNow, saved: store.data, permissions: items, logs }, null, 2);
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
       const link = el('a');
       link.href = url;
       link.download = a.app_name + '.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      manual.set(a.origin + '|Pull', { at: Date.now(), bytes: new Blob([text]).size });
+      detail(a);
     };
 
     sub.setAttribute('aria-label', a.app_name);
@@ -2223,7 +2279,8 @@
       add(el('div', 'pd-bar'), counter('↑', 'Push'), counter('↓', 'Pull'), toggle),
       add(el('div', 'pd-cols'), perms, history),
       add(el('div', 'pd-box'), table),
-      add(el('div', 'pd-foot'), info, up, down));
+      add(el('div', 'pd-foot'), info, up, down),
+      note, picker);
   };
 
   const list = el('div');
@@ -2247,13 +2304,19 @@
   }
 
   async function load() {
-    const [{ data, error }, extra] = await Promise.all([db.rpc('my_providers'), db.rpc('my_app_logs')]);
+    const [{ data, error }, extra, saved] = await Promise.all([db.rpc('my_providers'), db.rpc('my_app_logs'), db.rpc('my_app_data')]);
     if (error) {
       if (!sub.classList.contains('open')) box.replaceChildren(el('p', 'set-msg', "Couldn't load apps."));
       return;
     }
     rows = data;
     pushed = extra.data || [];
+    stores = saved.data || stores;
+    // Only transfers that arrive after the first load light up
+    const mark = (key) => { if (!seen.has(key)) seen.set(key, primed ? Date.now() : 0); };
+    pushed.forEach((l) => mark(l.origin + '|' + l.type + '|' + l.created_at));
+    rows.filter((r) => r.status === 'approved').forEach((r) => mark(r.origin + '|Pull|' + r.created_at));
+    primed = true;
     paint();
   }
 
@@ -2479,7 +2542,7 @@
     node.replaceChildren(head, el('p', 'note-text notice-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user.created_at : r.created_at), r.kind || 'Announcement'));
   }
 
-  const autoCloses = (key) => key === 'official' || String(key).startsWith('notice:');
+    const autoCloses = (key) => key === 'official' || String(key).startsWith('notice:');
 
   function closeFront() {
     if (!user || !autoCloses(frontId)) return;
