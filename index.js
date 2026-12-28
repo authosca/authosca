@@ -2082,13 +2082,18 @@
     return n;
   };
   const style = el('style', null, `
-    #providersSheet .pv{flex:1;overflow-y:auto;padding:0 16px 32px}
+    #providersSheet .pv{flex:1;width:100%;max-width:440px;margin-inline:auto}
     .pv .in{width:100%;margin:10px 0;box-sizing:border-box}
     .pv h4{margin:20px 4px 8px;color:var(--muted)}
     .pv .grp{margin-bottom:12px}
-    .pv .app{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
-    .pv .logo{flex:none;width:44px;height:44px;border-radius:12px;background:var(--raise);display:grid;place-items:center;font-weight:700}
-    .pv .txt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:22px}
+    .pv .pv-app{display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;padding:12px 16px}
+    .pv .pv-app::after{grid-column:3;grid-row:1/3}
+    .pv .desc{grid-column:1/3;margin-top:6px}
+    .pv .btn{display:block;width:100%;margin:14px 0;border-radius:999px}
+    .pv .grp{background:var(--surface)}
+    .pv .in{background:var(--surface)}
+    .pv .pv-logo{width:44px;height:44px;border-radius:12px;background:var(--raise);display:grid;place-items:center;font-weight:700}
+    .pv .txt{min-width:0;display:flex;flex-direction:column;line-height:22px}
     .pv .txt *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .pv small{color:var(--muted)}
     .pv table{width:100%;border-collapse:collapse;font-size:.8rem}
@@ -2096,8 +2101,9 @@
     .pv svg{width:100%;height:220px;color:var(--white-3)}`);
   document.head.appendChild(style);
 
-  const box = el('div', 'pv');
+  const box = el('div', 'pv sheet-body');
   sheet.appendChild(box);
+  sheet.querySelector('header').appendChild(el('h2', null, 'Providers'));
   let db, rows = [], open = null, query = '', timer;
   const label = (s) => s.replace(/_/g, ' ');
 
@@ -2111,7 +2117,7 @@
   };
 
   const logo = (a) => {
-    const n = el('span', 'logo', a.app_name[0].toUpperCase());
+    const n = el('span', 'pv-logo', a.app_name[0].toUpperCase());
     if (a.app_icon) {
       const img = el('img');
       img.src = a.app_icon;
@@ -2144,11 +2150,11 @@
     };
     list.forEach((a, i) => {
       const t = (i / list.length) * Math.PI * 2;
-      const x = 160 + Math.cos(t) * 115, y = 110 + Math.sin(t) * 80;
+      const x = 160, y = 110;
       dot(x, y, 7, a.app_name);
       const points = a.logs.flatMap((l) => l.granted || []);
       points.forEach((p, j) => {
-        const u = j * 2.4, d = 11 + j * 1.5;
+        const u = j * 2.4, d = 28 + j * 6;
         dot(x + Math.cos(u) * d, y + Math.sin(u) * d, 2.5, a.app_name + ': ' + label(p));
       });
     });
@@ -2175,13 +2181,13 @@
       table(['When', 'Status', 'Data'], a.logs.map((l) => [new Date(l.created_at).toLocaleString(), l.status, (l.granted || []).map(label).join(', ')])),
       el('h4', null, 'Data table'),
       table(['Permission', 'Times shared'], Object.entries(counts).map(([p, n]) => [label(p), String(n)])),
+      el('h4', null, 'Cluster map'), cluster([a]),
       el('h4', null, 'Storage'),
       el('small', null, a.logs.length + ' records, about ' + (bytes / 1024).toFixed(1) + ' KB (read only)'));
   };
 
   const list = el('div');
   const count = el('p', 'set-msg');
-  const map = el('div');
   const search = el('input', 'in');
   search.type = 'search';
   search.placeholder = 'Search apps';
@@ -2197,12 +2203,11 @@
         grp = el('div', 'grp');
         list.append(el('h4', null, letter), grp);
       }
-      const row = el('button', 'row app');
+      const row = el('button', 'row pv-app');
       row.type = 'button';
       const txt = el('span', 'txt');
-      txt.append(el('span', null, a.app_name + (a.blocked ? ' (off)' : '')), el('small', null, a.origin),
-        el('small', null, a.app_desc || ''));
-      row.append(logo(a), txt, el('span', null, '›'));
+      txt.append(el('span', null, a.app_name + (a.blocked ? ' (off)' : '')), el('small', null, a.origin));
+      row.append(logo(a), txt, el('small', 'desc', a.app_desc || ''));
       row.onclick = () => { open = a.origin; paint(); };
       grp.appendChild(row);
     });
@@ -2215,8 +2220,7 @@
     if (current) return detail(current);
     const shared = rows.filter((r) => r.status === 'approved').length;
     count.textContent = 'Exports to apps: ' + shared + ' · Denied: ' + rows.filter((r) => r.status === 'denied').length;
-    map.replaceChildren(cluster(all));
-    if (!box.contains(list)) box.replaceChildren(el('h3', null, 'Providers'), count, map, search, list);
+    if (!box.contains(list)) box.replaceChildren(count, search, list);
     paintList();
   }
 
