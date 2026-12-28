@@ -251,6 +251,8 @@
   let loadFailed = false;
   let addressSubmit = null;
   let clearExtra = null;
+  const pendingPhotos = {};
+  let photoQueue = Promise.resolve();
 
   const note = (node, text) => {
     node.textContent = text || '';
@@ -1626,7 +1628,7 @@
   function paintList() {
     FORM.forEach((f) => {
       const { btn, val } = rows[f.k];
-      const text = profile && current(f.k).length ? 'Saved' : '';
+      const text = pendingPhotos[f.k] ? 'Saving' : profile && current(f.k).length ? 'Saved' : '';
       btn.disabled = !profile;
       val.textContent = profile ? text || 'Change' : '';
       val.classList.toggle('empty', !text);
@@ -1676,7 +1678,7 @@
       showAddress(f);
       return;
     }
-    const start = current(f.k);
+    const start = pendingPhotos[f.k] || current(f.k);
     const hint = f.k === 'birthday' ? 'Apps can ask for this or your age.' : 'Apps can ask for this.';
     const hintNode = $('askHint');
     const setHint = (extra) => { hintNode.textContent = extra ? hint + ' ' + extra : hint; };
@@ -1773,18 +1775,111 @@
     (focus || askBody.querySelector('button')).focus({ preventScroll: true });
   }
 
-  async function shrinkPhoto(file, square) {
+  async function cropPhoto(file, square) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const side = Math.min(bmp.width, bmp.height);
-    const sw = square ? side : bmp.width;
-    const sh = square ? side : bmp.height;
-    const scale = Math.min(1, (square ? 512 : 1600) / Math.max(sw, sh));
     const canvas = el('canvas');
-    canvas.width = Math.round(sw * scale);
-    canvas.height = Math.round(sh * scale);
-    canvas.getContext('2d').drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    return canvas;
+    canvas.width = square ? 512 : 1500;
+    canvas.height = square ? 512 : 500;
+    const zoom = el('input');
+    Object.assign(zoom, { type: 'range', min: '1', max: '4', step: '0.01', value: '1' });
+    zoom.setAttribute('aria-label', 'Zoom');
+    const base = Math.max(canvas.width / bmp.width, canvas.height / bmp.height);
+    let size = 1;
+    let x = 0;
+    let y = 0;
+    const draw = () => {
+      const w = bmp.width * base * size;
+      const h = bmp.height * base * size;
+      const mx = (w - canvas.width) / 2;
+      const my = (h - canvas.height) / 2;
+      x = Math.max(-mx, Math.min(mx, x));
+      y = Math.max(-my, Math.min(my, y));
+      canvas.getContext('2d').drawImage(bmp, x - mx, y - my, w, h);
+    };
+    const resize = (next) => {
+      const to = Math.max(1, Math.min(4, next));
+      x *= to / size;
+      y *= to / size;
+      size = to;
+      zoom.value = String(to);
+      draw();
+    };
+    const points = new Map();
+    const measure = () => {
+      const [a, b = a] = [...points.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!points.has(e.pointerId)) return;
+      const from = measure();
+      points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const to = measure();
+      const ratio = canvas.width / canvas.clientWidth;
+      x += (to.x - from.x) * ratio;
+      y += (to.y - from.y) * ratio;
+      if (from.d && to.d) resize(size * to.d / from.d);
+      else draw();
+    });
+    ['pointerup', 'pointercancel'].forEach((type) => canvas.addEventListener(type, (e) => points.delete(e.pointerId)));
+    zoom.addEventListener('input', () => resize(Number(zoom.value)));
+    draw();
+    return { canvas, zoom };
+  }
+
+  function paintPhotos() {
+    paintList();
+    paintHeader();
+  }
+
+  async function sendPhoto(k, blob, preview, uid) {
+    const bucket = sb.storage.from('photos');
+    const path = crypto.randomUUID() + '.jpg';
+    const { error } = await bucket.upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
+    if (error) throw error;
+    while (saving) await wait(100);
+    if (!user || user.id !== uid || pendingPhotos[k] !== preview) {
+      bucket.remove([path]);
+      return;
+    }
+    const url = bucket.getPublicUrl(path).data.publicUrl;
+    const old = profile[k];
+    const all = {};
+    KEYS.forEach((key) => { all[key] = profile[key]; });
+    all[k] = url;
+    saving = true;
+    let d;
+    try {
+      d = await call('profile_set', { profile: sanitizeKeeping(all, profile) });
+    } finally {
+      saving = false;
+    }
+    if (!user || user.id !== uid) return;
+    if (d.error) {
+      bucket.remove([path]);
+      throw new Error(d.error);
+    }
+    profile = d.profile;
+    if (pendingPhotos[k] === preview) delete pendingPhotos[k];
+    dropPhoto(old);
+    paintPhotos();
+    $('infoLive').textContent = byKey(k).label + ' saved.';
+  }
+
+  function queuePhoto(k, blob, preview) {
+    const uid = user.id;
+    pendingPhotos[k] = preview;
+    paintPhotos();
+    goBack();
+    photoQueue = photoQueue.then(() => sendPhoto(k, blob, preview, uid)).catch(() => {
+      if (pendingPhotos[k] !== preview) return;
+      delete pendingPhotos[k];
+      paintPhotos();
+      note($('infoMsg'), "Couldn't save your " + byKey(k).label.toLowerCase() + '. Try again.');
+    });
   }
 
   function dropPhoto(url) {
@@ -1793,8 +1888,13 @@
   }
 
   function showPhoto(f, start, changed) {
-    let blob = null;
+    let editor = null;
     let value = start;
+    const box = el('div', f.k === 'cover_url' ? 'crop wide' : 'crop');
+    box.hidden = true;
+    const again = el('button', 'link-btn', 'Choose another');
+    again.type = 'button';
+    again.addEventListener('click', () => file.click());
     const tile = el('button', f.k === 'cover_url' ? 'photo wide' : 'photo');
     tile.type = 'button';
     const file = el('input');
@@ -1818,50 +1918,41 @@
       if (!picked) return;
       note(askMsg, '');
       try {
-        const canvas = await shrinkPhoto(picked, f.k === 'avatar_url');
-        const next = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
-        if (!next) throw new Error('empty');
+        const next = await cropPhoto(picked, f.k === 'avatar_url');
         if (!tile.isConnected) return;
-        blob = next;
-        paint(canvas.toDataURL('image/jpeg', 0.85));
+        editor = next;
+        box.replaceChildren(editor.canvas, editor.zoom, again);
+        box.hidden = false;
+        tile.hidden = true;
         changed();
       } catch (_) {
         note(askMsg, "Couldn't read that photo. Try another.");
       }
     });
-    readValue = () => (blob ? 'new' : value);
+    readValue = () => (editor ? 'new' : value);
     clearExtra = () => {
-      blob = null;
+      editor = null;
+      box.replaceChildren();
+      box.hidden = true;
+      tile.hidden = false;
       value = '';
       paint('');
       changed();
     };
     addressSubmit = async () => {
       if (saving || !user || !profile) return;
-      if (!blob) {
+      if (!editor) {
+        delete pendingPhotos[f.k];
         saveField(f.k, value);
         return;
       }
-      const path = crypto.randomUUID() + '.jpg';
-      saving = true;
       askSave.disabled = true;
-      askBody.inert = true;
-      note(askMsg, '');
-      const bucket = sb.storage.from('photos');
-      const { error } = await bucket.upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
-      saving = false;
-      askBody.inert = false;
-      if (error) {
-        note(askMsg, "Couldn't upload. Try again.");
-        askSave.disabled = false;
-        return;
-      }
-      const url = bucket.getPublicUrl(path).data.publicUrl;
-      if (tile.isConnected) await saveField(f.k, url);
-      dropPhoto(url);
+      const preview = editor.canvas.toDataURL('image/jpeg', 0.85);
+      const blob = await new Promise((done) => editor.canvas.toBlob(done, 'image/jpeg', 0.85));
+      if (blob && tile.isConnected) queuePhoto(f.k, blob, preview);
     };
     paint(start);
-    askBody.append(tile, file);
+    askBody.append(tile, box, file);
     return tile;
   }
 
@@ -2974,7 +3065,7 @@
   function paintAvatar(av, name, url) {
     const fallback = () => { av.replaceChildren(); av.textContent = initials(name); };
     av.replaceChildren();
-    if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+    if (typeof url === 'string' && /^(https:\/\/|data:image\/jpeg)/i.test(url)) {
       return new Promise((resolve) => {
         const img = new Image();
         img.alt = '';
@@ -2994,7 +3085,7 @@
     if (!user) return;
     const name = displayName();
     $('hdName').textContent = name;
-    const url = (profile && profile.avatar_url) || oauthAvatar;
+    const url = pendingPhotos.avatar_url || (profile && profile.avatar_url) || oauthAvatar;
     const key = name + '|' + url;
     if (key !== lastAvatar) {
       lastAvatar = key;
@@ -3020,6 +3111,8 @@
     setActive(false);
     resetActivity();
     foldProviders(false);
+    delete pendingPhotos.avatar_url;
+    delete pendingPhotos.cover_url;
     loadFailed = false;
     showField(null);
     paintList();
