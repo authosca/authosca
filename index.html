@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <!-- Never add comments to index.html, index.css or index.js. -->
-  <!-- Do not delete this comment. Context: never add titles on the top nav. -->
+  <!-- Do not delete this comment. Context: never add a top nav title on any part of settings, at any depth. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Authosca</title>
@@ -222,6 +222,12 @@
     </section>
 
     <section class="sheet" id="providersSheet" role="dialog" aria-modal="true" aria-label="Providers" tabindex="-1" inert>
+      <header class="set-top">
+        <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      </header>
+    </section>
+
+    <section class="sheet" id="providerSheet" role="dialog" aria-modal="true" aria-label="Provider" tabindex="-1" inert>
       <header class="set-top">
         <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
       </header>

@@ -1995,7 +1995,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const scrim = $('scrim');
   const home = $('home');
   let openName = null;
@@ -2070,11 +2070,12 @@
   $('fingerBtn').addEventListener('click', async () => { if (await prints.open('finger') && openName === 'identity') openSheet('finger'); });
   $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
-  $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb); });
+  $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider')); });
 
 // Providers screen: apps, permissions, access logs, data table, cluster map.
 (() => {
   const sheet = document.getElementById('providersSheet');
+  const sub = document.getElementById('providerSheet');
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -2082,20 +2083,14 @@
     return n;
   };
   const style = el('style', null, `
-    #providersSheet .pv{flex:1;width:100%;max-width:440px;margin-inline:auto}
-    .pv .in{width:100%;margin:10px 0;box-sizing:border-box}
+    :is(#providersSheet,#providerSheet) .pv{flex:1;width:100%;max-width:440px;margin-inline:auto;padding-top:8px}
+    .pv .in{margin:0 0 20px;background:var(--surface)}
     .pv h4{margin:20px 4px 8px;color:var(--muted)}
-    .pv .grp{margin-bottom:12px}
-    .pv .pv-app{display:grid;grid-template-columns:44px minmax(0,1fr) auto;column-gap:12px;padding:12px 16px}
-    .pv .pv-app::after{grid-column:3;grid-row:1/3}
-    .pv .desc{grid-column:1/3;margin-top:6px}
-    .pv .btn{display:block;width:100%;margin:14px 0;border-radius:999px}
     .pv .grp{background:var(--surface)}
-    .pv .in{background:var(--surface)}
-    .pv .pv-logo{width:44px;height:44px;border-radius:12px;background:var(--raise);display:grid;place-items:center;font-weight:700}
-    .pv .txt{min-width:0;display:flex;flex-direction:column;line-height:22px}
-    .pv .txt *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .pv small{color:var(--muted)}
+    .pv .pv-app{justify-content:flex-start}
+    .pv .btn{display:block;width:100%;margin:14px 0;border-radius:999px}
+    .pv .pv-logo{flex:none;width:28px;height:28px;overflow:hidden;border-radius:8px;background:var(--raise);display:grid;place-items:center;font-size:.8125rem;font-weight:700}
+    .pv .pv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .pv table{width:100%;border-collapse:collapse;font-size:.8rem}
     .pv td,.pv th{padding:6px;border-bottom:1px solid var(--line);text-align:left}
     .pv svg{width:100%;height:220px;color:var(--white-3)}`);
@@ -2103,8 +2098,9 @@
 
   const box = el('div', 'pv sheet-body');
   sheet.appendChild(box);
-  sheet.querySelector('header').appendChild(el('h2', null, 'Providers'));
-  let db, rows = [], open = null, query = '', timer;
+  const page = el('div', 'pv sheet-body');
+  sub.appendChild(page);
+  let db, show, rows = [], open = null, query = '', timer;
   const label = (s) => s.replace(/_/g, ' ');
 
   const apps = () => {
@@ -2122,7 +2118,7 @@
       const img = el('img');
       img.src = a.app_icon;
       img.alt = '';
-      img.width = img.height = 44;
+      img.width = img.height = 28;
       img.onload = () => n.replaceChildren(img);
     }
     return n;
@@ -2162,9 +2158,6 @@
   };
 
   const detail = (a) => {
-    const back = el('button', 'link-btn', '‹ All apps');
-    back.type = 'button';
-    back.onclick = () => { open = null; paint(); };
     const toggle = el('button', 'btn btn-primary', a.blocked ? 'Reactivate card' : 'Deactivate card');
     toggle.type = 'button';
     toggle.onclick = async () => {
@@ -2176,7 +2169,8 @@
     const counts = {};
     a.logs.forEach((l) => (l.granted || []).forEach((p) => { counts[p] = (counts[p] || 0) + 1; }));
     const bytes = new Blob([JSON.stringify(a.logs)]).size;
-    box.replaceChildren(back, el('h3', null, a.app_name), el('small', null, a.origin), toggle,
+    sub.setAttribute('aria-label', a.app_name);
+    page.replaceChildren(el('h3', null, a.app_name), el('small', null, a.origin), toggle,
       el('h4', null, 'Access logs'),
       table(['When', 'Status', 'Data'], a.logs.map((l) => [new Date(l.created_at).toLocaleString(), l.status, (l.granted || []).map(label).join(', ')])),
       el('h4', null, 'Data table'),
@@ -2187,7 +2181,6 @@
   };
 
   const list = el('div');
-  const count = el('p', 'set-msg');
   const search = el('input', 'in');
   search.type = 'search';
   search.placeholder = 'Search apps';
@@ -2201,44 +2194,45 @@
       if (first !== letter) {
         letter = first;
         grp = el('div', 'grp');
-        list.append(el('h4', null, letter), grp);
+        grp.setAttribute('role', 'group');
+        grp.setAttribute('aria-label', letter);
+        list.append(grp);
       }
       const row = el('button', 'row pv-app');
       row.type = 'button';
-      const txt = el('span', 'txt');
-      txt.append(el('span', null, a.app_name + (a.blocked ? ' (off)' : '')), el('small', null, a.origin));
-      row.append(logo(a), txt, el('small', 'desc', a.app_desc || ''));
-      row.onclick = () => { open = a.origin; paint(); };
+      row.append(logo(a), el('span', 'pv-name', a.app_name + (a.blocked ? ' (off)' : '')));
+      row.onclick = () => { open = a.origin; detail(a); page.scrollTop = 0; show(); };
       grp.appendChild(row);
     });
     if (!list.firstChild) list.appendChild(el('p', 'set-msg', 'No apps'));
   }
 
   function paint() {
-    const all = apps();
-    const current = all.find((a) => a.origin === open);
-    if (current) return detail(current);
-    const shared = rows.filter((r) => r.status === 'approved').length;
-    count.textContent = 'Exports to apps: ' + shared + ' · Denied: ' + rows.filter((r) => r.status === 'denied').length;
-    if (!box.contains(list)) box.replaceChildren(count, search, list);
+    const current = apps().find((a) => a.origin === open);
+    if (current) detail(current);
+    if (!box.contains(list)) box.replaceChildren(search, list);
     paintList();
   }
 
   async function load() {
     const { data, error } = await db.rpc('my_providers');
-    if (error) { box.replaceChildren(el('p', 'set-msg', "Couldn't load apps.")); return; }
+    if (error) {
+      (sub.classList.contains('open') ? page : box).replaceChildren(el('p', 'set-msg', "Couldn't load apps."));
+      return;
+    }
     rows = data;
     paint();
   }
 
-  window.showProviders = (client) => {
+  window.showProviders = (client, openDetail) => {
     db = client;
+    show = openDetail;
     open = null;
     load();
     clearInterval(timer);
     timer = setInterval(() => {
-      if (!sheet.classList.contains('open')) clearInterval(timer);
-      else if (!document.hidden && !open) load();
+      if (!sheet.classList.contains('open') && !sub.classList.contains('open')) clearInterval(timer);
+      else if (!document.hidden && sheet.classList.contains('open')) load();
     }, 15000);
   };
 })();
@@ -2595,7 +2589,7 @@
     notices = (data.notices || []).map((n) => ({ ...n, notice: true }));
   }
 
-  async function loadActivity() {
+    async function loadActivity() {
     if (!user) return;
     const uid = user.id;
     const seq = ++activitySeq;
