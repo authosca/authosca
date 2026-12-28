@@ -912,7 +912,7 @@
 
     async function blinked(at, template, open, shape) {
       sivSay('Hold still');
-      await wait(400 + Math.random() * 1200);
+      await wait(200 + Math.random() * 400);
       if (at !== checking) return false;
       sivSay('Blink now');
       sivIcon('face').setAttribute('data-blink', '');
@@ -933,10 +933,10 @@
           lost = 0;
           const p = faces[0];
           const eyes = eyeOpen(p);
-          if (Math.abs(tall(p) / shape - 1) < 0.1) {
-            if (!ready) ready = eyes > open * 0.8;
-            else if (!shut) shut = eyes < open * 0.65;
-            else if (eyes > open * 0.75) reopened = true;
+          if (Math.abs(tall(p) / shape - 1) < 0.14) {
+            if (!ready) ready = eyes > open * 0.72;
+            else if (!shut) shut = eyes < open * 0.74;
+            else if (eyes > open * 0.78) reopened = true;
           }
           if (reopened) {
             tries++;
@@ -944,7 +944,7 @@
             if (now && gap(template.desc, now) <= BLINK_GAP) return at === checking;
           }
         }
-        await wait(40);
+        await wait(16);
       }
       return false;
     }
@@ -2659,7 +2659,7 @@
 })();
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   $('setShowcase').addEventListener('click', () => {
-    sample = { id: SHOWCASE, demo: true, app_name: 'Showcase', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
+    sample = { id: SHOWCASE, demo: true, app_name: 'Example', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
     deadlines.set(SHOWCASE, Date.now() + 60000);
     paintNotes();
   });
