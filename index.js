@@ -2267,32 +2267,25 @@
   const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const PAGES = [
     [
-      ['Themes', '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-1.2-1-1.4-1-2.5 0-.9.7-1.7 1.7-1.7H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7.5h.01M15 7.5h.01"/>'],
-      ['Notifier', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
-      ['Security', '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6zM9 12l2 2 4-4"/>'],
-      ['Timers', '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>'],
-      ['System', '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'],
+      ['Themes', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'],
+      ['Notifier', '<path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/>'],
+      ['Security', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
+      ['Timers', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+      ['System', '<path d="M4 8h16M4 16h16M9 5v6M15 13v6"/>'],
     ],
     [
-      ['Market', '<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5"/>'],
-      ['Products', '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'],
-      ['Services', '<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3l-5.7 5.7a2.1 2.1 0 0 0 3 3l5.7-5.7a4 4 0 0 0 5.3-5.3l-2.7 2.7-3-3z"/>'],
-      ['Badges', '<path d="m12 2 8.5 5v10L12 22l-8.5-5V7z"/><circle cx="12" cy="12" r="3"/>'],
-      ['Awards', '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 14v6M8 20h8"/>'],
-      ['Courses', '<path d="m2 9 10-5 10 5-10 5zM6 11v5c3.5 3 8.5 3 12 0v-5M22 9v6"/>'],
-      ['Articles', '<path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/>'],
+      ['Market', '<path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/>'],
+      ['Products', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16"/>'],
+      ['Services', '<path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 11V7M10 7h4"/>'],
     ],
     [
-      ['Features', '<path d="m11 3 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 16v5M16.5 18.5h5"/>'],
-      ['Versions', '<path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/>'],
-      ['Academy', '<path d="M3 9l9-6 9 6zM5 12v6M10 12v6M14 12v6M19 12v6M3 21h18"/>'],
+      ['Features', '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'],
+      ['Academy', '<path d="m3 9 9-4 9 4-9 4zM7 11v5c3 2 7 2 10 0v-5"/>'],
     ],
     [
-      ['Support', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6"/>'],
-      ['Report', '<path d="M5 21V4h12l-2 4 2 4H5"/>'],
-      ['Contact', '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>'],
-      ['Events', '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
-      ['Agency', '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'],
+      ['Support', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>'],
+      ['Contact', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'],
+      ['Agency', '<path d="M6 21V4h12v17M4 21h16M10 8h4M10 12h4"/>'],
     ],
   ];
   PAGES.forEach((list) => {
@@ -2706,7 +2699,7 @@
 })();
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   $('setShowcase').addEventListener('click', () => {
-    sample = { id: SHOWCASE, demo: true, app_name: 'Testing', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
+    sample = { id: SHOWCASE, demo: true, app_name: 'Example', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
     deadlines.set(SHOWCASE, Date.now() + 60000);
     paintNotes();
   });
