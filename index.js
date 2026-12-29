@@ -2277,7 +2277,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const PAGES = [
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
@@ -2370,7 +2370,7 @@
     pushSheet({ sheet: name });
     if (name === 'profile' || name === 'notif') loadActivity();
     if (name === 'devices') loadDevices();
-    if (name === 'edit') loadLog();
+    if (name === 'activity') loadLog();
     if (!profile) {
       loadFailed = false;
       paintList();
@@ -2397,6 +2397,7 @@
   $('fingerBtn').addEventListener('click', async () => { if (await prints.open('finger') && openName === 'identity') openSheet('finger'); });
   $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
+  $('activityBtn').addEventListener('click', () => openSheet('activity'));
   $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider'), leaveProviders); });
 
 (() => {

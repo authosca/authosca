@@ -143,9 +143,7 @@
           </div>
           <input type="file" id="importFile" accept=".json,application/json" hidden>
           <p class="set-sub info-note">Apps can ask for your details and email, but not your phone, citizenship or Identity. While your card is on, they get what they ask for.</p>
-          <div class="grp dev-link"><button class="row" id="emailBtn" type="button" disabled><span>Email</span><span class="row-val" id="emailVal"></span></button><button class="row" id="phoneBtn" type="button" disabled><span>Phone</span><span class="row-val" id="phoneVal"></span></button><button class="row" id="devicesBtn" type="button"><span>Devices</span><span class="row-val empty">View</span></button></div>
-          <h3 class="dev-title">Activity</h3>
-          <div class="grp" id="actList"></div>
+          <div class="grp dev-link"><button class="row" id="emailBtn" type="button" disabled><span>Email</span><span class="row-val" id="emailVal"></span></button><button class="row" id="phoneBtn" type="button" disabled><span>Phone</span><span class="row-val" id="phoneVal"></span></button><button class="row" id="devicesBtn" type="button"><span>Devices</span><span class="row-val empty">View</span></button><button class="row" id="activityBtn" type="button"><span>Activity</span><span class="row-val empty">View</span></button></div>
         </div>
         <form class="ask" id="askView" novalidate autocomplete="off" hidden>
           <h3 id="askTitle"></h3>
@@ -212,6 +210,15 @@
             <button class="ask-clear" id="faceDelete" type="button" aria-label="Delete" title="Delete" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section class="sheet" id="activitySheet" role="dialog" aria-modal="true" aria-label="Activity" tabindex="-1" inert>
+      <header class="set-top">
+        <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="grp" id="actList"></div>
       </div>
     </section>
 
