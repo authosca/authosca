@@ -2266,44 +2266,26 @@
 
   const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const PAGES = [
-    [
-      ['Themes', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'],
-      ['Notifier', '<path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/>'],
-      ['Security', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
-      ['Timers', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-      ['System', '<path d="M4 8h16M4 16h16M9 5v6M15 13v6"/>'],
-    ],
-    [
-      ['Market', '<path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/>'],
-      ['Products', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16"/>'],
-      ['Services', '<path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 11V7M10 7h4"/>'],
-    ],
-    [
-      ['Features', '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>'],
-      ['Academy', '<path d="m3 9 9-4 9 4-9 4zM7 11v5c3 2 7 2 10 0v-5"/>'],
-    ],
-    [
-      ['Support', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>'],
-      ['Contact', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'],
-      ['Agency', '<path d="M6 21V4h12v17M4 21h16M10 8h4M10 12h4"/>'],
-    ],
+    ['Themes', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'],
+    ['Notifier', '<path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/>'],
+    ['Security', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
+    ['Timers', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['Agency', '<path d="M6 21V4h12v17M4 21h16M10 8h4M10 12h4"/>'],
   ];
-  PAGES.forEach((list) => {
-    const group = $('setBody').appendChild(el('div', 'set-group'));
-    list.forEach(([label, icon]) => {
-      const key = label.toLowerCase();
-      const page = sheets.authcard.cloneNode(true);
-      page.id = key + 'Sheet';
-      page.setAttribute('aria-label', label);
-      sheets.notif.before(page);
-      sheets[key] = page;
-      const row = $('setAuthcard').cloneNode(true);
-      row.removeAttribute('id');
-      row.querySelector('.set-icon').innerHTML = icon;
-      row.querySelector('span').textContent = label;
-      row.addEventListener('click', () => openSheet(key));
-      group.appendChild(row);
-    });
+  const group = $('setBody').appendChild(el('div', 'set-group'));
+  PAGES.forEach(([label, icon]) => {
+    const key = label.toLowerCase();
+    const page = sheets.authcard.cloneNode(true);
+    page.id = key + 'Sheet';
+    page.setAttribute('aria-label', label);
+    sheets.notif.before(page);
+    sheets[key] = page;
+    const row = $('setAuthcard').cloneNode(true);
+    row.removeAttribute('id');
+    row.querySelector('.set-icon').innerHTML = icon;
+    row.querySelector('span').textContent = label;
+    row.addEventListener('click', () => openSheet(key));
+    group.appendChild(row);
   });
   const scrim = $('scrim');
   const home = $('home');
