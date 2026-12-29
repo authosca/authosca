@@ -2370,6 +2370,7 @@
     pushSheet({ sheet: name });
     if (name === 'profile' || name === 'notif') loadActivity();
     if (name === 'devices') loadDevices();
+    if (name === 'edit') loadLog();
     if (!profile) {
       loadFailed = false;
       paintList();
@@ -3077,6 +3078,19 @@
     paintNotes();
   }
 
+  async function loadLog() {
+    if (!sb || !user) return;
+    const uid = user.id;
+    const { data, error } = await sb.from('account_activity').select('label, created_at').order('id', { ascending: false }).limit(10);
+    if (!user || user.id !== uid) return;
+    const rows = (data || []).map((a) => {
+      const row = el('div', 'row');
+      row.append(el('span', null, a.label), el('span', 'row-val empty', stamp(a.created_at)));
+      return row;
+    });
+    $('actList').replaceChildren(...(rows.length ? rows : [el('div', 'row opt', error ? "Couldn't load activity" : 'No activity yet')]));
+  }
+
   function resetActivity() {
     activitySeq++;
     requests = [];
@@ -3087,6 +3101,7 @@
     activityReady = false;
     notesSig = null;
     deadlines.clear();
+    $('actList').replaceChildren();
     answering.clear();
     failures.clear();
     paintNotes();
@@ -3176,6 +3191,7 @@
     stopPolling();
     askLive = sb.channel('asks:' + Date.now())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, () => loadActivity())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'account_activity' }, () => loadLog())
       .subscribe();
     timer = setInterval(() => {
       if (document.hidden) return;

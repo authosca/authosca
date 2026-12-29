@@ -599,3 +599,5 @@ div.row { cursor: default; }
 .crop.wide canvas { width: 100%; height: auto; aspect-ratio: 3 / 1; border-radius: 18px; }
 .crop input { width: 100%; accent-color: var(--white-2); }
 .crop .link-btn { margin-top: 0; }
+#actList .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#actList .row-val { flex: none; }
