@@ -3082,7 +3082,7 @@
   async function loadLog() {
     if (!sb || !user) return;
     const uid = user.id;
-    const { data, error } = await sb.from('account_activity').select('label, created_at').order('id', { ascending: false }).limit(10);
+    const { data, error } = await sb.from('account_activity').select('label, created_at').order('id', { ascending: false }).limit(100);
     if (!user || user.id !== uid) return;
     const rows = (data || []).map((a) => {
       const row = el('div', 'row');
