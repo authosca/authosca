@@ -352,6 +352,9 @@
     let source = video;
     let checking = 0;
     let finish = null;
+    let target = null;
+    let live = [];
+    let abort = null;
     let owner = 0;
     let session = 0;
     let stream = null;
@@ -1081,6 +1084,9 @@
       siv.toggleAttribute('inert', true);
       const done = finish;
       finish = null;
+      target = null;
+      if (abort) abort.abort();
+      abort = null;
       done(ok === true);
     }
 
@@ -1139,8 +1145,9 @@
       return null;
     }
 
-    async function assert(options) {
+    async function assert(options, signal) {
       const credential = await navigator.credentials.get({
+        signal,
         publicKey: { ...options, challenge: bytes(options.challenge), allowCredentials: descriptors(options.allowCredentials) },
       });
       const r = credential.response;
@@ -1187,7 +1194,7 @@
         mark(k, 'busy');
         let ok = false;
         try {
-          const value = k === 'finger' ? await assert(d.options) : await scanOnce(at);
+          const value = k === 'finger' ? await assert(d.options, (abort = new AbortController()).signal) : await scanOnce(at);
           if (!value && at === checking) sivSay('Not verified. Tap the icon to try again.');
           if (value && at === checking) {
             const reply = await request('check_' + k, { value });
@@ -1195,7 +1202,7 @@
             if (!ok) sivSay(reason(reply, 'Verification failed.'));
           }
         } catch (_) {
-          sivSay('Not verified. Tap the icon to try again.');
+          if (at === checking) sivSay('Not verified. Tap the icon to try again.');
         }
         working = false;
         if (at !== checking) return;
@@ -1235,6 +1242,8 @@
       if (!saved) await refresh();
       if (!twoStep.finger && !twoStep.face) return true;
       if (pass && pass.until > Date.now() && pass.ids.includes(id)) return true;
+      if (!live.includes(id)) return false;
+      target = id;
       const d = await check('approve');
       if (!d) return false;
       if (d.needs.length) pass = { ids: d.ids, until: Date.now() + d.ttl - 5000 };
@@ -1285,6 +1294,10 @@
       open,
       allowed,
       approve,
+      keep: (ids) => {
+        live = ids;
+        if (target && !ids.includes(target)) cancelCheck();
+      },
       cancel: () => {
         if (!finish) return false;
         cancelCheck();
@@ -2952,6 +2965,7 @@
   function paintStack() {
     const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
+    prints.keep(pending.map((r) => r.id));
     const waiting = [...pending, ...news];
     const ids = new Set(waiting.map(keyOf));
     reqNodes.forEach((node, id) => {
@@ -3157,8 +3171,12 @@
   }
   toggle.addEventListener('click', flipCard);
 
+  let askLive = null;
   function startPolling() {
     stopPolling();
+    askLive = sb.channel('asks:' + Date.now())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, () => loadActivity())
+      .subscribe();
     timer = setInterval(() => {
       if (document.hidden) return;
       if (cardId) loadActivity();
@@ -3169,6 +3187,8 @@
   function stopPolling() {
     if (timer) clearInterval(timer);
     timer = null;
+    if (askLive) sb.removeChannel(askLive);
+    askLive = null;
   }
 
   document.addEventListener('visibilitychange', () => {
