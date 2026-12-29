@@ -1427,7 +1427,7 @@
 
   function showCitizenship() {
     const value = account.citizenship || '';
-    openAsk('What is your citizenship?', 'Apps can\u2019t ask for this yet.');
+    openAsk('What is your citizenship?', 'Apps can ask for this.');
     const opts = [{ value: '', text: 'Prefer not to say', label: 'Prefer not to say' }].concat(countryOpts(CITIZEN_CODES).sort((a, b) => (b.value === value) - (a.value === value)));
     askBody.append(picker(opts, value, 'Search countries', (o) => {
       if (o.value === value) goBack();
@@ -1439,7 +1439,7 @@
   function showPhone() {
     const lib = window.libphonenumber;
     const value = account.phone || '';
-    openAsk('What is your phone number?', 'Apps can\u2019t ask for this yet.');
+    openAsk('What is your phone number?', 'Apps can ask for this.');
     const saved = lib && value ? lib.parsePhoneNumberFromString(value) : null;
     if (!lib) {
       note(askMsg, 'Phone tools did not load. Reload and try again.');
@@ -2726,7 +2726,7 @@
   const SCOPE_NAMES = {
     name: 'name', nickname: 'nickname', email: 'email', avatar: 'photo', cover: 'cover', bio: 'bio', pronouns: 'pronouns',
     age: 'age', legal_name: 'legal name', birthday: 'birthday', sex: 'sex', gender: 'gender', religion: 'religion',
-    home_address: 'home address', work_address: 'work address', languages: 'languages',
+    home_address: 'home address', work_address: 'work address', languages: 'languages', phone: 'phone number', citizenship: 'citizenship',
   };
   const OFFICIAL = {
     official: true,
