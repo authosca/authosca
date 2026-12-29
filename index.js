@@ -2295,8 +2295,8 @@
       ['Agency', '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'],
     ],
   ];
-  PAGES.forEach((list, i) => {
-    const group = i ? $('setBody').appendChild(el('div', 'set-group')) : $('setBody');
+  PAGES.forEach((list) => {
+    const group = $('setBody').appendChild(el('div', 'set-group'));
     list.forEach(([label, icon]) => {
       const key = label.toLowerCase();
       const page = sheets.authcard.cloneNode(true);
@@ -2341,7 +2341,7 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
-    if (name === 'profile') syncProviders();
+    if (name === 'profile') syncProviders(!last);
     if (last === 'finger' || last === 'face') prints.leave();
     if (name === 'finger') prints.showFinger();
     else if (name === 'face') prints.showFace();
@@ -2363,18 +2363,18 @@
     }
   }
   function foldProviders(on, still) {
-    [['provSlot', on === true], ['showSlot', on === false]].forEach(([id, open]) => {
+    [['provSlot', on], ['showSlot', !on]].forEach(([id, open]) => {
       $(id).classList.toggle('still', !!still);
       $(id).classList.toggle('open', open);
       $(id).toggleAttribute('inert', !open);
     });
-    if (user && on !== null) sessionStorage.setItem('prov', user.id + (on ? '' : ':none'));
+    try { localStorage.setItem('authosca:prov:' + user.id, on ? '1' : ''); } catch (_) {}
   }
-  async function syncProviders() {
+  async function syncProviders(still) {
     if (!sb || !user) return;
     const uid = user.id;
     const { data, error } = await sb.rpc('my_providers');
-    if (!error && user && user.id === uid && openName === 'profile') foldProviders(data.length > 0);
+    if (!error && user && user.id === uid && (!openName || openName === 'profile')) foldProviders(data.length > 0, still || !openName);
   }
   function openSheet(name) {
     if (!user || goingBack || name === openName) return;
@@ -3188,6 +3188,7 @@
       if (document.hidden) return;
       if (cardId) loadActivity();
       else loadCard();
+      if (openName === 'profile') syncProviders();
     }, POLL_MS);
   }
   function stopPolling() {
@@ -3251,8 +3252,10 @@
     showQr(null);
     setActive(false);
     resetActivity();
-    const prov = sessionStorage.getItem('prov');
-    foldProviders(prov === user.id ? true : prov === user.id + ':none' ? false : null, true);
+    let prov = '';
+    try { prov = localStorage.getItem('authosca:prov:' + user.id); } catch (_) {}
+    foldProviders(prov === '1', true);
+    syncProviders(true);
     delete pendingPhotos.avatar_url;
     delete pendingPhotos.cover_url;
     loadFailed = false;
