@@ -2266,11 +2266,11 @@
 
   const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
   const PAGES = [
-    ['Themes', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'],
-    ['Notifier', '<path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/>'],
-    ['Security', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
-    ['Timers', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-    ['Agency', '<path d="M6 21V4h12v17M4 21h16M10 8h4M10 12h4"/>'],
+    ['Personalize', '<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/>'],
+    ['Notification', '<path d="M6 17v-6a6 6 0 0 1 12 0v6M4 17h16M10 21h4"/>'],
+    ['Protection', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
+    ['Schedules', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['Agencies', '<path d="M6 21V4h12v17M4 21h16M10 8h4M10 12h4"/>'],
   ];
   const group = $('setBody').appendChild(el('div', 'set-group'));
   PAGES.forEach(([label, icon]) => {
