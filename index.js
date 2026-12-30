@@ -2834,75 +2834,9 @@
   let notesSig = null;
   let tick = null;
   let activitySeq = 0;
-  const noDelegation = () => ({ rule: [], delegates: [], from: [], voted: {}, requests: [] });
+  const noDelegation = () => ({ delegates: [], from: [], requests: [] });
   let deleg = noDelegation();
   let delSig = null;
-  let ruleShown = '';
-  let ruleBusy = false;
-  const BINARY = { AND: 2, OR: 1 };
-  const OPS = ['ALL', ...Object.keys(BINARY)];
-  const voted = (r) => deleg.voted[r.id] !== undefined;
-  const allRule = () => String(deleg.rule[0]).startsWith('ALL');
-  const shared = () => deleg.rule.length > 0 && (allRule() ? deleg.delegates.some((d) => d.accepted) : deleg.rule.join() !== 'me');
-  const ruled = (r) => !r.for && !r.demo && shared();
-
-  function people() {
-    const list = deleg.delegates.filter((d) => d.accepted).map((d) => {
-      const email = d.email.toLowerCase();
-      return { id: d.user, email, name: (d.nick || email.split('@')[0]).toLowerCase().replace(/ /g, '') };
-    });
-    const taken = (name) => name === 'me' || OPS.includes(name.toUpperCase()) || list.filter((p) => p.name === name).length > 1;
-    return list.map((p) => ({ ...p, handle: taken(p.name) ? p.email : p.name }));
-  }
-
-  const wordsOf = (text) => text.split(/\s+/).filter(Boolean).map((w) => (OPS.includes(w.toUpperCase()) ? w.toUpperCase() : w.toLowerCase()));
-  const termOf = (word, list) => {
-    if (word === 'me') return 'me';
-    const hit = list.find((p) => p.handle === word || p.email === word);
-    return hit ? hit.id : null;
-  };
-
-  function parseRule(words) {
-    if (!words.length) return { rpn: [] };
-    if (words[0] === 'ALL') {
-      return words.length === 2 && (words[1] === 'AND' || words[1] === 'OR') ? { rpn: ['ALL ' + words[1]] } : { error: 'Use ALL AND or ALL OR.' };
-    }
-    const list = people();
-    const rpn = [];
-    const ops = [];
-    let term = true;
-    for (const word of words) {
-      if (term) {
-        if (OPS.includes(word)) return { error: 'Add a person before ' + word + '.' };
-        const id = termOf(word, list);
-        if (!id) return { error: 'User not found.' };
-        rpn.push(id);
-        term = false;
-      } else {
-        if (!BINARY[word]) return { error: 'Add logic between people.' };
-        while (ops.length && BINARY[ops[ops.length - 1]] >= BINARY[word]) rpn.push(ops.pop());
-        ops.push(word);
-        term = true;
-      }
-    }
-    if (term) return { error: 'Finish the sentence.' };
-    return { rpn: rpn.concat(ops.reverse()) };
-  }
-
-  function toSentence(rule) {
-    const list = people();
-    const stack = [];
-    rule.forEach((t) => {
-      if (BINARY[t]) {
-        const right = stack.pop();
-        stack.push(stack.pop() + ' ' + t + ' ' + right);
-      } else {
-        const hit = list.find((p) => p.id === t);
-        stack.push(hit ? hit.handle : t);
-      }
-    });
-    return stack.join(' ');
-  }
   const rpc = async (name, args) => {
     const { data, error } = await sb.rpc(name, args);
     return error ? { error: error.message } : data || {};
@@ -2925,8 +2859,7 @@
     if (r.invite) return r.email + ' wants you to grant or deny app requests for them.';
     const status = statusOf(r);
     const whose = r.for ? 'For ' + r.for + '. ' : '';
-    if (status === 'pending' && voted(r)) return whose + 'You answered. Waiting for the other answer.';
-    if (status === 'pending') return whose + (r.for ? 'Your answer counts toward their logic. ' : ruled(r) ? 'Needs: ' + toSentence(deleg.rule) + '. ' : '') + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
+    if (status === 'pending') return whose + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return whose + 'Authenticated with ' + (r.for ? 'their' : 'your') + ' Authcard. Shared: ' + listScopes(r.granted) + '.';
     if (status === 'denied') return whose + 'Authentication denied. Nothing was shared.';
     return whose + 'Auth request expired. Nothing was shared.';
@@ -3084,7 +3017,7 @@
     return card;
   }
 
-  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), ruled(r) && toSentence(deleg.rule)].join(':');
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || '')].join(':');
 
   function fillInvite(node, r) {
     const row = el('div', 'req-row');
@@ -3108,19 +3041,18 @@
   }
 
   function fillRequest(node, r) {
-    const idle = ruled(r) && !allRule() && !deleg.rule.includes('me');
     const choices = [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']];
     const row = el('div', 'req-row');
     const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
     left.dataset.until = deadlines.get(r.id);
     const actions = el('div', 'req-cta');
-    (idle ? [['Dismiss', false, 'btn note-btn gs-btn-dark']] : choices).forEach(([label, approve, cls]) => {
+    choices.forEach(([label, approve, cls]) => {
       const b = el('button', cls, label);
       b.type = 'button';
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
         if (frontId !== r.id || Date.now() - frontSince <= 600) return;
-        if (idle || !approve) decide(r.id, false);
+        if (!approve) decide(r.id, false);
         else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, approve); });
       });
       actions.appendChild(b);
@@ -3139,7 +3071,7 @@
   }
 
   function paintStack() {
-    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending' && !voted(r)) : [];
+    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
     prints.keep(pending.map((r) => r.id));
     const waiting = [...pending, ...news];
@@ -3220,13 +3152,12 @@
     failures.delete(id);
     paintNotes();
     const asked = requests.find((r) => r.id === id);
-    const d = (asked && asked.for) || shared()
+    const d = asked && asked.for
       ? await rpc('delegation_vote', { p_request: id, p_approve: approve })
       : await call('decide', { request_id: id, approve });
     answering.delete(id);
     if (!user || user.id !== uid) return;
     if (d.error) failures.set(id, d.error);
-    else if (d.status === 'pending') deleg.voted[id] = approve;
     else requests = requests.map((r) => (r.id === id ? { ...r, status: d.status, granted: d.granted } : r));
     paintNotes();
     loadActivity();
@@ -3262,10 +3193,9 @@
   }
 
   function paintDelegation() {
-    const sig = JSON.stringify([deleg.rule, deleg.delegates, deleg.from, [...answering]]);
+    const sig = JSON.stringify([deleg.delegates, deleg.from, [...answering]]);
     if (sig === delSig) return;
     delSig = sig;
-    paintRule();
     const action = (label, id, accept) => {
       const b = el('button', 'note-btn gs-btn-dark', label);
       b.type = 'button';
@@ -3291,60 +3221,6 @@
         ? line(f.email, 'Active', action('Leave', f.id, false))
         : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'No one yet')
     );
-  }
-
-  function paintRule() {
-    const text = toSentence(deleg.rule);
-    if (text !== ruleShown) {
-      ruleShown = text;
-      $('ruleIn').value = text;
-    }
-    drawRule();
-  }
-
-  function drawRule() {
-    const value = $('ruleIn').value;
-    const list = people();
-    const words = wordsOf(value);
-    const partial = /[^ ]$/.test(value) ? words[words.length - 1] : '';
-    const typing = !!partial && !termOf(partial, list) && ['me', 'all', 'and', 'or', ...list.map((p) => p.handle)].some((w) => w.startsWith(partial.toLowerCase()));
-
-    const parts = value.split(/(\s+)/);
-    $('ruleHl').replaceChildren(...parts.map((part, i) => {
-      const word = wordsOf(part)[0];
-      if (!word) return document.createTextNode(part);
-      return el('span', OPS.includes(word) ? 'op' : termOf(word, list) ? 'who' : typing && i === parts.length - 1 ? '' : 'bad', part);
-    }), document.createTextNode('\u200b'));
-
-    const result = parseRule(words);
-    const hint = !words.length ? 'Only you decide.'
-      : typing ? ''
-      : result.error ? result.error
-      : words[0] === 'ALL' ? (words[1] === 'AND' ? 'Everyone, you included, must grant.' : 'Anyone, you included, can grant.')
-      : words.length > 3 ? 'AND goes before OR.' : '';
-    if ($('ruleHint').textContent !== hint) $('ruleHint').textContent = hint;
-  }
-
-  async function saveRule() {
-    const words = wordsOf($('ruleIn').value);
-    const text = words.join(' ');
-    if (!sb || !user || ruleBusy || text === ruleShown) return;
-    const { rpn, error } = parseRule(words);
-    if (error) {
-      toast(error);
-      return;
-    }
-    ruleBusy = true;
-    if (await prints.gate()) {
-      const reply = await sb.rpc('delegation_set_rule', { p_rpn: rpn });
-      const problem = reply.error ? reply.error.message : reply.data;
-      if (problem) toast(problem);
-      else {
-        ruleShown = text;
-        await loadActivity();
-      }
-    }
-    ruleBusy = false;
   }
 
   async function answerDelegation(id, accept) {
@@ -3378,20 +3254,6 @@
     $('delSend').disabled = false;
   });
 
-  $('ruleIn').addEventListener('input', () => {
-    const input = $('ruleIn');
-    const at = input.selectionStart;
-    input.value = input.value.replace(/(^| )(all|and|or)(?= )/gi, (m) => m.toUpperCase());
-    input.setSelectionRange(at, at);
-    drawRule();
-  });
-  $('ruleIn').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.isComposing) return;
-    e.preventDefault();
-    e.target.blur();
-  });
-  $('ruleIn').addEventListener('blur', saveRule);
-
   async function loadLog() {
     if (!sb || !user) return;
     const uid = user.id;
@@ -3413,9 +3275,6 @@
     details = {};
     deleg = noDelegation();
     delSig = null;
-    ruleShown = '';
-    $('ruleIn').value = '';
-    $('ruleHl').replaceChildren();
     $('delList').replaceChildren();
     $('delTo').value = '';
     feedAt = 0;

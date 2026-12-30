@@ -244,15 +244,10 @@
       <div class="sheet-body">
         <form class="ask" id="delForm" novalidate autocomplete="off">
           <h3>Delegation</h3>
-          <p class="ask-hint">A delegate can only grant or deny app requests. They can't see or change your information.</p>
+          <p class="ask-hint">Delegates can grant or deny app requests, and the first answer wins. They can't see or change your information.</p>
           <input class="in" id="delTo" type="text" maxlength="254" autocapitalize="none" spellcheck="false" placeholder="Email or +63 phone" aria-label="Email or phone">
           <div class="ask-actions"><button class="btn btn-primary" id="delSend" type="submit">Request</button></div>
         </form>
-        <div class="ask" id="ruleForm">
-          <p class="set-sub">Logic</p>
-          <div class="sent"><div id="ruleHl" aria-hidden="true"></div><textarea id="ruleIn" rows="1" maxlength="200" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Blank: only you decide" aria-label="Logic sentence" aria-describedby="ruleHint"></textarea></div>
-          <p class="ask-hint sent-hint" id="ruleHint" role="status"></p>
-        </div>
         <div id="delList"></div>
       </div>
     </section>
