@@ -50,10 +50,6 @@
     const m = user.user_metadata || {};
     return (profile && profile.nickname) || m.full_name || m.name || m.user_name || (user.email || '').split('@')[0] || 'Friend';
   };
-  const initials = (name) => {
-    const w = name.split(/\s+/).filter(Boolean);
-    return ((w[0] ? Array.from(w[0])[0] : '?') + (w[1] ? Array.from(w[1])[0] : '')).toUpperCase();
-  };
   const greeting = () => {
     const h = new Date().getHours();
     return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
@@ -2283,7 +2279,7 @@
   const PAGES = [
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
-    ['Protection', '<path stroke="rgba(206,203,203,0.75)" d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
+    ['Protection', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
     ['Schedules', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'],
     ['Community', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'],
     ['Organization', '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9"/>'],
@@ -2793,7 +2789,7 @@
   const OFFICIAL = {
     official: true,
     app_name: 'Authosca',
-    icon: 'resource/brand/trans/Authosca.png',
+    icon: 'resource/brand/trans/Dark.png',
     text: "Welcome to Authosca. When an app asks for Auth with your Authcard, you'll grant or deny access.",
   };
   const BADGE = 'M12 2l2.4 2 3.1-.2.8 3 2.6 1.7L19.8 11.4l1.1 2.9-2.6 1.7-.8 3-3.1-.2-2.4 2-2.4-2-3.1.2-.8-3-2.6-1.7 1.1-2.9-1.1-2.9 2.6-1.7.8-3 3.1.2z';
@@ -3276,8 +3272,8 @@
     }
   });
 
-  function paintAvatar(av, name, url) {
-    const fallback = () => { av.replaceChildren(); av.textContent = initials(name); };
+  function paintAvatar(av, url) {
+    const fallback = () => { const mark = new Image(); mark.className = 'mark'; mark.alt = ''; mark.src = 'resource/brand/trans/Dark.png'; av.replaceChildren(mark); };
     av.replaceChildren();
     if (typeof url === 'string' && /^(https:\/\/|data:image\/jpeg)/i.test(url)) {
       return new Promise((resolve) => {
@@ -3300,10 +3296,10 @@
     const name = displayName();
     $('hdName').textContent = name;
     const url = pendingPhotos.avatar_url || (profile && profile.avatar_url) || oauthAvatar;
-    const key = name + '|' + url;
+    const key = String(url);
     if (key !== lastAvatar) {
       lastAvatar = key;
-      paintAvatar($('avatar'), name, url);
+      paintAvatar($('avatar'), url);
     }
   }
 
@@ -3340,8 +3336,8 @@
 
     const name = displayName();
     $('hdName').textContent = name;
-    lastAvatar = name + '|' + oauthAvatar;
-    return paintAvatar($('avatar'), name, oauthAvatar);
+    lastAvatar = String(oauthAvatar);
+    return paintAvatar($('avatar'), oauthAvatar);
   }
 
   function apply(session) {
@@ -3461,6 +3457,7 @@
     GROUPS.slice(1).forEach(([key]) => { root.dataset[key] = prefs[key]; });
     document.querySelector('meta[name="theme-color"]').content = theme === 'light' ? '#f3f2f0' : '#101211';
     document.querySelector('meta[name="color-scheme"]').content = theme;
+    document.querySelector('link[rel="icon"]').href = 'resource/brand/trans/' + (theme === 'light' ? 'Light' : 'Dark') + '.png';
     document.querySelectorAll('[data-pref]').forEach((b) => b.setAttribute('aria-pressed', String(prefs[b.dataset.pref] === b.dataset.value)));
   }
   function choose(key, value) {
