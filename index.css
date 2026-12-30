@@ -86,7 +86,7 @@ h1 {
 }
 
 .text-link {
-  color: var(--white-2);
+  color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -482,6 +482,7 @@ html.splash-on .app .hop { animation: none; }
 .set-blank { height: 160px; margin-bottom: 16px; border-block: 1px solid var(--line); background: var(--surface); }
 .note-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .note-x:hover { color: var(--strong); } }
+.note-x:disabled { opacity: 0.5; cursor: default; }
 .dev-link { margin-top: 20px; }
 .dev-title { margin: 16px 6px 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
 div.row { cursor: default; }

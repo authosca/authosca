@@ -3203,6 +3203,15 @@
       b.addEventListener('click', () => answerDelegation(id, accept));
       return b;
     };
+    const cross = (label, id) => {
+      const b = action('', id, false);
+      b.className = 'note-x';
+      b.setAttribute('aria-label', label);
+      const x = svgEl('svg', { viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'aria-hidden': 'true' });
+      x.appendChild(svgEl('path', { d: 'M6 6l12 12M18 6 6 18' }));
+      b.appendChild(x);
+      return b;
+    };
     const line = (email, state, ...buttons) => {
       const row = el('div', 'row del-row');
       row.append(el('span', null, email), el('span', 'row-val empty', state), ...buttons);
@@ -3215,10 +3224,10 @@
     };
     $('delList').replaceChildren(
       el('p', 'set-sub', 'Your delegates'),
-      group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'None'),
+      group(deleg.delegates.map((d) => line(d.email, d.accepted ? '' : 'Pending', cross('Remove ' + d.email, d.id))), 'None'),
       el('p', 'set-sub', 'Delegated to you'),
       group(deleg.from.map((f) => (f.accepted
-        ? line(f.email, 'Active', action('Leave', f.id, false))
+        ? line(f.email, '', cross('Leave ' + f.email, f.id))
         : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'None')
     );
   }
