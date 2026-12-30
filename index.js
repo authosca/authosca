@@ -256,6 +256,15 @@
     node.textContent = text || '';
     node.hidden = !text;
   };
+  let toastTimer = null;
+  const toast = (text) => {
+    if (!text) return;
+    const box = $('toast');
+    box.textContent = text;
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), 1000);
+  };
   const byKey = (k) => FORM.find((f) => f.k === k);
   const current = (k) => (k === 'languages' ? profile[k] || [] : profile[k] || '');
   const nameIn = (list, v) => (list.find((o) => o[0] === v) || [v, v])[1];
@@ -2283,7 +2292,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), delegation: $('delegationSheet'), logic: $('logicSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), delegation: $('delegationSheet'), notif: $('notifSheet') };
   const PAGES = [
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
@@ -2432,7 +2441,7 @@
     if (!user || goingBack || name === openName) return;
     showSheet(name);
     pushSheet({ sheet: name });
-    if (name === 'profile' || name === 'notif' || name === 'delegation' || name === 'logic') loadActivity();
+    if (name === 'profile' || name === 'notif' || name === 'delegation') loadActivity();
     if (name === 'devices') loadDevices();
     if (name === 'activity') loadLog();
     if (!profile) {
@@ -2825,27 +2834,79 @@
   let notesSig = null;
   let tick = null;
   let activitySeq = 0;
-  const noDelegation = () => ({ mode: 'or', delegates: [], from: [], voted: {}, requests: [] });
+  const noDelegation = () => ({ rule: [], delegates: [], from: [], voted: {}, requests: [] });
   let deleg = noDelegation();
   let delSig = null;
-  const OR = 'M12 6c6 8 6 20 0 28 16 0 26-4 32-14C38 10 28 6 12 6z';
-  const XOR = OR + 'M6 6c6 8 6 20 0 28';
-  const AND = 'M14 6h14a14 14 0 0 1 0 28H14z';
-  const NOT = 'M14 6l28 14-28 14z';
-  const GATES = {
-    and: { bits: '0001', path: AND, tip: 42, rule: 'Grants only when you and your delegate both say yes.' },
-    or: { bits: '0111', path: OR, tip: 44, rule: 'Grants when you or your delegate says yes.' },
-    not: { bits: '1010', path: NOT, tip: 42, bubble: true, rule: 'Only your delegate counts. A no grants access, a yes denies it.' },
-    nand: { bits: '1110', path: AND, tip: 42, bubble: true, rule: 'Grants unless you both say yes. A no grants access.' },
-    nor: { bits: '1000', path: OR, tip: 44, bubble: true, rule: 'Grants only when you both say no.' },
-    xor: { bits: '0110', path: XOR, tip: 44, rule: 'Grants when exactly one of you says yes.' },
-    xnor: { bits: '1001', path: XOR, tip: 44, bubble: true, rule: 'Grants when your answers match, even two no answers.' },
-  };
-  const plain = (gate) => gate === 'and' || gate === 'or';
-  const trial = { gate: null, a: 0, b: 0 };
+  let ruleShown = '';
+  let ruleBusy = false;
+  const BINARY = { AND: 3, NAND: 3, XOR: 2, XNOR: 2, OR: 1, NOR: 1 };
+  const OPS = ['ALL', 'NOT', ...Object.keys(BINARY)];
+  const RISKY = ['NOT', 'NAND', 'NOR', 'XOR', 'XNOR'];
   const voted = (r) => deleg.voted[r.id] !== undefined;
-  const shared = () => deleg.delegates.some((d) => d.accepted);
-  const modeOf = (r) => (r.for ? r.mode : shared() ? deleg.mode : 'or');
+  const allRule = () => String(deleg.rule[0]).startsWith('ALL');
+  const shared = () => deleg.rule.length > 0 && (allRule() ? deleg.delegates.some((d) => d.accepted) : deleg.rule.join() !== 'me');
+  const ruled = (r) => !r.for && !r.demo && shared();
+  const isRisky = (r) => (r.for ? r.risky : ruled(r) && deleg.rule.some((t) => RISKY.includes(t)));
+
+  function people() {
+    const list = deleg.delegates.filter((d) => d.accepted).map((d) => {
+      const email = d.email.toLowerCase();
+      return { id: d.user, email, name: (d.nick || email.split('@')[0]).toLowerCase().replace(/ /g, '') };
+    });
+    const taken = (name) => name === 'me' || OPS.includes(name.toUpperCase()) || list.filter((p) => p.name === name).length > 1;
+    return list.map((p) => ({ ...p, handle: taken(p.name) ? p.email : p.name }));
+  }
+
+  const wordsOf = (text) => text.split(/\s+/).filter(Boolean).map((w) => (OPS.includes(w.toUpperCase()) ? w.toUpperCase() : w.toLowerCase()));
+  const termOf = (word, list) => {
+    if (word === 'me') return 'me';
+    const hit = list.find((p) => p.handle === word || p.email === word);
+    return hit ? hit.id : null;
+  };
+
+  function parseRule(words) {
+    if (!words.length) return { rpn: [] };
+    if (words[0] === 'ALL') {
+      return words.length === 2 && (words[1] === 'AND' || words[1] === 'OR') ? { rpn: ['ALL ' + words[1]] } : { error: 'Use ALL AND or ALL OR.' };
+    }
+    const list = people();
+    const rpn = [];
+    const ops = [];
+    let term = true;
+    for (const word of words) {
+      if (term && word === 'NOT') ops.push(word);
+      else if (term) {
+        if (OPS.includes(word)) return { error: 'Add a person before ' + word + '.' };
+        const id = termOf(word, list);
+        if (!id) return { error: 'User not found.' };
+        rpn.push(id);
+        term = false;
+      } else {
+        if (!BINARY[word]) return { error: 'Add logic between people.' };
+        while (ops.length && (ops[ops.length - 1] === 'NOT' || BINARY[ops[ops.length - 1]] >= BINARY[word])) rpn.push(ops.pop());
+        ops.push(word);
+        term = true;
+      }
+    }
+    if (term) return { error: 'Finish the sentence.' };
+    return { rpn: rpn.concat(ops.reverse()) };
+  }
+
+  function toSentence(rule) {
+    const list = people();
+    const stack = [];
+    rule.forEach((t) => {
+      if (t === 'NOT') stack.push('NOT ' + stack.pop());
+      else if (BINARY[t]) {
+        const right = stack.pop();
+        stack.push(stack.pop() + ' ' + t + ' ' + right);
+      } else {
+        const hit = list.find((p) => p.id === t);
+        stack.push(hit ? hit.handle : t);
+      }
+    });
+    return stack.join(' ');
+  }
   const rpc = async (name, args) => {
     const { data, error } = await sb.rpc(name, args);
     return error ? { error: error.message } : data || {};
@@ -2869,7 +2930,7 @@
     const status = statusOf(r);
     const whose = r.for ? 'For ' + r.for + '. ' : '';
     if (status === 'pending' && voted(r)) return whose + 'You answered. Waiting for the other answer.';
-    if (status === 'pending') return whose + (r.for || shared() ? GATES[modeOf(r)].rule + ' ' : '') + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
+    if (status === 'pending') return whose + (r.for ? 'Your answer counts toward their logic. ' : ruled(r) ? 'Needs: ' + toSentence(deleg.rule) + '. ' : '') + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return whose + 'Authenticated with ' + (r.for ? 'their' : 'your') + ' Authcard. Shared: ' + listScopes(r.granted) + '.';
     if (status === 'denied') return whose + 'Authentication denied. Nothing was shared.';
     return whose + 'Auth request expired. Nothing was shared.';
@@ -3027,7 +3088,7 @@
     return card;
   }
 
-  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), modeOf(r)].join(':');
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), r.risky, ruled(r) && toSentence(deleg.rule)].join(':');
 
   function fillInvite(node, r) {
     const row = el('div', 'req-row');
@@ -3051,9 +3112,9 @@
   }
 
   function fillRequest(node, r) {
-    const gate = modeOf(r);
-    const idle = gate === 'not' && !r.for;
-    const choices = [[plain(gate) ? 'Deny' : 'No', false, 'btn note-btn gs-btn-dark'], [plain(gate) ? 'Grant Access' : 'Yes', true, 'btn btn-primary note-btn']];
+    const risky = isRisky(r);
+    const idle = ruled(r) && !allRule() && !deleg.rule.includes('me');
+    const choices = [[risky ? 'No' : 'Deny', false, 'btn note-btn gs-btn-dark'], [risky ? 'Yes' : 'Grant Access', true, 'btn btn-primary note-btn']];
     const row = el('div', 'req-row');
     const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
     left.dataset.until = deadlines.get(r.id);
@@ -3064,7 +3125,7 @@
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
         if (frontId !== r.id || Date.now() - frontSince <= 600) return;
-        if (idle || (!approve && plain(gate))) decide(r.id, false);
+        if (idle || (!approve && !risky)) decide(r.id, false);
         else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, approve); });
       });
       actions.appendChild(b);
@@ -3206,10 +3267,10 @@
   }
 
   function paintDelegation() {
-    const sig = JSON.stringify([deleg.mode, deleg.delegates, deleg.from, [...answering]]);
+    const sig = JSON.stringify([deleg.rule, deleg.delegates, deleg.from, [...answering]]);
     if (sig === delSig) return;
     delSig = sig;
-    paintLogic();
+    paintRule();
     const action = (label, id, accept) => {
       const b = el('button', 'note-btn gs-btn-dark', label);
       b.type = 'button';
@@ -3227,18 +3288,7 @@
       box.append(...(rows.length ? rows : [el('div', 'row opt', empty)]));
       return box;
     };
-    const logics = el('button', 'row');
-    logics.type = 'button';
-    logics.append(el('span', null, 'Logics'), el('span', 'row-val empty', deleg.mode.toUpperCase()));
-    logics.addEventListener('click', () => {
-      Object.assign(trial, { gate: deleg.mode, a: 0, b: 0 });
-      paintLogic();
-      openSheet('logic');
-    });
-    const inner = el('div', 'grp');
-    inner.append(logics);
     $('delList').replaceChildren(
-      inner,
       el('p', 'set-sub', 'Your delegates'),
       group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'No delegates yet'),
       el('p', 'set-sub', 'Delegated to you'),
@@ -3248,94 +3298,72 @@
     );
   }
 
-  function gateShape(name) {
-    const g = GATES[name];
-    const parts = [svgEl('path', { d: g.path })];
-    if (g.bubble) parts.push(svgEl('circle', { cx: g.tip + 3.5, cy: 20, r: 3.5 }));
-    return parts;
+  function paintRule() {
+    const text = toSentence(deleg.rule);
+    if (text !== ruleShown) {
+      ruleShown = text;
+      $('ruleIn').value = text;
+    }
+    drawRule();
   }
 
-  function paintLogic() {
-    const name = trial.gate || deleg.mode;
-    const g = GATES[name];
-    const single = name === 'not';
-    const out = Number(g.bits[trial.a * 2 + trial.b]);
-    const focused = document.activeElement && document.activeElement.dataset.key;
-    const map = svgEl('svg', { viewBox: '0 0 320 170', class: 'logic-map', role: 'group', 'aria-label': name.toUpperCase() + ' diagram' });
-    const wire = (d, on) => svgEl('path', { d, class: on ? '' : 'off' });
-    const node = (x, y, value, caption, key) => {
-      const box = svgEl('g', key ? { role: 'button', tabindex: 0, 'data-key': key, 'aria-label': caption + ' answers ' + (value ? 'yes' : 'no') } : {});
-      const digit = svgEl('text', { x, y: y + 6 });
-      const label = svgEl('text', { x, y: y + 34, class: 'cap' });
-      digit.textContent = value;
-      label.textContent = caption;
-      box.append(svgEl('circle', { cx: x, cy: y, r: 18, class: value ? 'node' : 'node off' }), digit, label);
-      if (key) {
-        const flip = () => { trial[key] ^= 1; paintLogic(); };
-        box.addEventListener('click', flip);
-        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
-      }
-      return box;
-    };
-    const shape = svgEl('g', { transform: 'translate(110 45) scale(2)', 'stroke-width': 1.2 });
-    shape.append(...gateShape(name));
-    if (!single) map.append(wire('M52 40H100V69H136', trial.a), node(34, 40, trial.a, 'You', 'a'));
-    map.append(
-      wire(single ? 'M52 125H100V85H138' : 'M52 125H100V101H136', trial.b),
-      node(34, 125, trial.b, 'Delegate', 'b'),
-      shape,
-      wire('M' + (110 + 2 * (g.tip + (g.bubble ? 7 : 0))) + ' 85H268', out),
-      node(286, 85, out, out ? 'Granted' : 'Denied')
-    );
-    const list = el('div', 'logic-gates');
-    Object.keys(GATES).forEach((key) => {
-      const b = el('button', 'logic-gate');
+  function drawRule() {
+    const value = $('ruleIn').value;
+    const list = people();
+    const words = wordsOf(value);
+    const partial = /[^ ]$/.test(value) ? words[words.length - 1] : '';
+    const done = partial && !OPS.includes(partial) && !termOf(partial, list) ? words.slice(0, -1) : words;
+    const typing = done === words ? '' : partial;
+    const last = done[done.length - 1];
+    let next = ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'XNOR'];
+    if (done[0] === 'ALL') next = done.length === 1 ? ['AND', 'OR'] : [];
+    else if (!last || last === 'NOT' || BINARY[last]) next = ['me', ...list.map((p) => p.handle), 'NOT', ...(last ? [] : ['ALL'])];
+    const fits = next.filter((w) => w.toLowerCase().startsWith(typing.toLowerCase()));
+
+    const parts = value.split(/(\s+)/);
+    $('ruleHl').replaceChildren(...parts.map((part, i) => {
+      const word = wordsOf(part)[0];
+      if (!word) return document.createTextNode(part);
+      const open = i === parts.length - 1 && typing && fits.length;
+      return el('span', OPS.includes(word) ? 'op' : termOf(word, list) ? 'who' : open ? '' : 'bad', part);
+    }), document.createTextNode('\u200b'));
+
+    const result = parseRule(words);
+    const hint = !words.length ? 'Only you decide.'
+      : words[0] === 'ALL' && !result.error ? (words[1] === 'AND' ? 'Everyone, you included, must grant.' : 'Anyone, you included, can grant.')
+      : result.error ? (typing && fits.length ? '' : result.error)
+      : words.length > 3 ? 'NOT goes first, then AND, XOR, OR.' : '';
+    if ($('ruleHint').textContent !== hint) $('ruleHint').textContent = hint;
+
+    $('ruleKeys').replaceChildren(...fits.map((word) => {
+      const b = el('button', 'chip', word);
       b.type = 'button';
-      b.dataset.key = 'gate-' + key;
-      b.setAttribute('aria-pressed', String(key === name));
-      const icon = svgEl('svg', { viewBox: '0 0 56 40', 'aria-hidden': 'true' });
-      icon.append(...gateShape(key));
-      b.append(icon, el('span', null, key.toUpperCase()));
-      b.addEventListener('click', () => { trial.gate = key; paintLogic(); });
-      list.append(b);
-    });
-    const use = el('button', 'btn btn-primary', name === deleg.mode ? name.toUpperCase() + ' is in use' : 'Use ' + name.toUpperCase());
-    use.type = 'button';
-    use.disabled = name === deleg.mode;
-    use.addEventListener('click', () => setMode(name));
-    const actions = el('div', 'ask-actions');
-    actions.append(use);
-    $('logicView').replaceChildren(map, el('p', 'set-sub', g.rule), list, actions);
-    if (focused) {
-      const again = $('logicView').querySelector('[data-key="' + focused + '"]');
-      if (again) again.focus({ preventScroll: true });
-    }
+      b.addEventListener('pointerdown', (e) => e.preventDefault());
+      b.addEventListener('click', () => {
+        const base = value.slice(0, value.length - typing.length).trimEnd();
+        $('ruleIn').value = (base ? base + ' ' : '') + word + ' ';
+        drawRule();
+      });
+      return b;
+    }));
+    $('ruleSave').disabled = ruleBusy || words.join(' ') === ruleShown;
   }
 
   async function answerDelegation(id, accept) {
     if (!user || answering.has(id)) return;
     answering.add(id);
     failures.delete(id);
-    note($('delMsg'), '');
     paintNotes();
     paintDelegation();
     const d = await rpc('delegation_answer', { p_id: id, p_accept: accept });
     answering.delete(id);
     if (d.error) {
       failures.set(id, d.error);
-      note($('delMsg'), d.error);
+      toast(d.error);
     }
     await loadActivity();
     paintNotes();
     paintDelegation();
-  }
-
-  async function setMode(mode) {
-    if (mode === deleg.mode || !(await prints.gate())) return;
-    const d = await rpc('delegation_set_mode', { p_mode: mode });
-    note($('delMsg'), d.error);
-    await loadActivity();
-    if (d.error && openName === 'logic') closeSheet();
   }
 
   $('delForm').addEventListener('submit', async (e) => {
@@ -3343,14 +3371,48 @@
     const to = $('delTo').value.trim();
     if (!to || $('delSend').disabled) return;
     $('delSend').disabled = true;
-    note($('delMsg'), '');
     if (await prints.gate()) {
       const { data, error } = await sb.rpc('delegation_invite', { p_to: to });
-      note($('delMsg'), error ? error.message : data);
+      toast(error ? error.message : data);
       if (!error && !data) $('delTo').value = '';
       await loadActivity();
     }
     $('delSend').disabled = false;
+  });
+
+  $('ruleIn').addEventListener('input', () => {
+    const input = $('ruleIn');
+    const at = input.selectionStart;
+    input.value = input.value.replace(/(^| )(all|and|or|not|nand|nor|xor|xnor)(?= )/gi, (m) => m.toUpperCase());
+    input.setSelectionRange(at, at);
+    drawRule();
+  });
+  $('ruleIn').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    $('ruleForm').requestSubmit();
+  });
+  $('ruleForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!sb || !user || $('ruleSave').disabled) return;
+    const { rpn, error } = parseRule(wordsOf($('ruleIn').value));
+    if (error) {
+      toast(error);
+      return;
+    }
+    ruleBusy = true;
+    drawRule();
+    if (await prints.gate()) {
+      const reply = await sb.rpc('delegation_set_rule', { p_rpn: rpn });
+      const problem = reply.error ? reply.error.message : reply.data;
+      if (problem) toast(problem);
+      else {
+        ruleShown = wordsOf($('ruleIn').value).join(' ');
+        await loadActivity();
+      }
+    }
+    ruleBusy = false;
+    drawRule();
   });
 
   async function loadLog() {
@@ -3374,11 +3436,12 @@
     details = {};
     deleg = noDelegation();
     delSig = null;
-    trial.gate = null;
-    $('logicView').replaceChildren();
+    ruleShown = '';
+    $('ruleIn').value = '';
+    $('ruleHl').replaceChildren();
+    $('ruleKeys').replaceChildren();
     $('delList').replaceChildren();
     $('delTo').value = '';
-    note($('delMsg'), '');
     feedAt = 0;
     activityReady = false;
     notesSig = null;

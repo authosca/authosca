@@ -246,23 +246,16 @@
           <h3>Delegation</h3>
           <p class="ask-hint">A delegate can only grant or deny app requests. They can't see or change your information.</p>
           <input class="in" id="delTo" type="text" maxlength="254" autocapitalize="none" spellcheck="false" placeholder="Email or +63 phone" aria-label="Email or phone">
-          <p class="set-msg err" id="delMsg" role="alert" hidden></p>
           <div class="ask-actions"><button class="btn btn-primary" id="delSend" type="submit">Request</button></div>
         </form>
+        <form class="ask" id="ruleForm" novalidate autocomplete="off">
+          <p class="set-sub">Logic</p>
+          <div class="sent"><div id="ruleHl" aria-hidden="true"></div><textarea id="ruleIn" rows="1" maxlength="200" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Blank: only you decide" aria-label="Logic sentence" aria-describedby="ruleHint"></textarea></div>
+          <p class="ask-hint sent-hint" id="ruleHint" role="status"></p>
+          <div class="chips" id="ruleKeys"></div>
+          <button class="btn btn-primary" id="ruleSave" type="submit" disabled>Save</button>
+        </form>
         <div id="delList"></div>
-      </div>
-    </section>
-
-    <section class="sheet page" id="logicSheet" role="dialog" aria-modal="true" aria-label="Logics" tabindex="-1" inert>
-      <header class="set-top">
-        <button class="back" type="button" data-close aria-label="Back"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-      </header>
-      <div class="sheet-body">
-        <div class="ask">
-          <h3>Logics</h3>
-          <p class="ask-hint">Tap You or Delegate to try an answer. Tap a gate to preview it.</p>
-          <div id="logicView"></div>
-        </div>
       </div>
     </section>
 
@@ -313,6 +306,8 @@
     <video id="sivVideo" autoplay muted playsinline></video>
     <p class="sr" id="sivLive" role="status"></p>
   </div>
+
+  <p class="toast" id="toast" role="alert"></p>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
