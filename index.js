@@ -11,6 +11,8 @@
       })
     : null;
 
+  window.AUTHOSCA.sb = sb;
+
   const body = document.body;
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -19,7 +21,7 @@
     if (text != null) n.textContent = text;
     return n;
   };
-  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = () => document.documentElement.dataset.motion === 'off' || window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const legal = { terms: '/T&C', policies: '/R&P', copyrights: '/C&L' };
   if (legal[location.hash.slice(1)]) location.replace(legal[location.hash.slice(1)]);
