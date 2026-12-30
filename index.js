@@ -2992,7 +2992,8 @@
 
   function closeFront() {
     if (!user || !autoCloses(frontId)) return;
-    dismiss(frontId);
+    if (document.querySelector('.dusk')) armClose();
+    else dismiss(frontId);
   }
 
   function armClose() {
@@ -3597,6 +3598,25 @@
     document.querySelectorAll('[data-pref]').forEach((b) => b.setAttribute('aria-pressed', String(prefs[b.dataset.pref] === b.dataset.value)));
     document.querySelectorAll('[data-now]').forEach((n) => { n.textContent = n.dataset.now === 'vibration' && !navigator.vibrate ? 'Not supported' : label(prefs[n.dataset.now]); });
   }
+  let turning = false;
+  function eclipse(toLight) {
+    const layer = document.createElement('div');
+    layer.className = toLight ? 'dusk dawn' : 'dusk';
+    layer.setAttribute('role', 'status');
+    layer.setAttribute('aria-label', toLight ? 'Switching to light' : 'Switching to dark');
+    layer.innerHTML = '<svg viewBox="0 0 120 120" aria-hidden="true"><mask id="duskMask"><rect x="-60" y="-60" width="240" height="240" fill="#fff"/><circle class="dusk-shade" cx="60" cy="60" r="31"/></mask><circle class="dusk-corona" cx="60" cy="60" r="31"/><path class="dusk-rays" d="M60 8v12M60 100v12M8 60h12M100 60h12M23 23l9 9M88 88l9 9M97 23l-9 9M32 88l-9 9"/><circle class="dusk-body" cx="60" cy="60" r="30" mask="url(#duskMask)"/></svg>';
+    turning = true;
+    document.body.append(layer);
+    setTimeout(apply, 1500);
+    setTimeout(() => { layer.remove(); turning = false; }, 3500);
+  }
+  function watch() {
+    const light = lightNow();
+    if (turning || document.hidden || root.dataset.theme === (light ? 'light' : 'dark')) return;
+    const still = root.dataset.motion === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefs.theme !== 'auto' || still || root.classList.contains('splash-on')) apply();
+    else eclipse(light);
+  }
   function choose(key, value) {
     if (prefs[key] === value) return;
     prefs[key] = value;
@@ -3672,7 +3692,7 @@
   apply();
   document.addEventListener('DOMContentLoaded', build);
   document.addEventListener('click', (e) => { if (e.target.closest('button, a, summary')) buzz(); });
-  document.addEventListener('visibilitychange', apply);
+  document.addEventListener('visibilitychange', watch);
   system.addEventListener('change', apply);
-  setInterval(() => { if (prefs.theme === 'auto') apply(); }, 30000);
+  setInterval(watch, 1000);
 })();

@@ -625,3 +625,16 @@ div.row { cursor: default; }
 .pz .chips { justify-content: center; }
 .pz .pz-dot { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, linear-gradient(135deg, #fff 50%, #101211 50%)); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .pz .pz-dot[aria-pressed="true"] { outline: 2px solid var(--strong); outline-offset: 2px; }
+.dusk { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(40, 42, 42, 0.75); -webkit-backdrop-filter: grayscale(1); backdrop-filter: grayscale(1); touch-action: none; animation: dusk-veil 3.5s ease both; --run: normal; }
+.dusk.dawn { --run: reverse; }
+.dusk svg { width: min(180px, 46vw); overflow: visible; }
+.dusk-shade, .dusk-corona, .dusk-rays, .dusk-body { animation: 2.4s ease-in-out 0.3s both; animation-direction: var(--run); transform-origin: 60px 60px; }
+.dusk-shade { fill: #000; animation-name: dusk-shade; }
+.dusk-corona { fill: none; stroke: #fff3c4; stroke-width: 3; filter: drop-shadow(0 0 10px #ffd86b); animation-name: dusk-corona; }
+.dusk-rays { fill: none; stroke: #f5b942; stroke-width: 5; stroke-linecap: round; animation-name: dusk-rays; }
+.dusk-body { animation-name: dusk-body; }
+@keyframes dusk-veil { 0%, 100% { opacity: 0; } 12%, 84% { opacity: 1; } }
+@keyframes dusk-shade { from { translate: 64px 0; } 45%, 55% { translate: 0 0; } to { translate: 14px -12px; } }
+@keyframes dusk-corona { 0%, 35%, 65%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@keyframes dusk-rays { from { opacity: 1; rotate: 0deg; } 40%, to { opacity: 0; rotate: 45deg; } }
+@keyframes dusk-body { 0%, 49% { fill: #f5b942; } 51%, 100% { fill: #e4e6ee; } }
