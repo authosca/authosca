@@ -2283,7 +2283,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), delegation: $('delegationSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), delegation: $('delegationSheet'), logic: $('logicSheet'), notif: $('notifSheet') };
   const PAGES = [
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
@@ -2432,7 +2432,7 @@
     if (!user || goingBack || name === openName) return;
     showSheet(name);
     pushSheet({ sheet: name });
-    if (name === 'profile' || name === 'notif' || name === 'delegation') loadActivity();
+    if (name === 'profile' || name === 'notif' || name === 'delegation' || name === 'logic') loadActivity();
     if (name === 'devices') loadDevices();
     if (name === 'activity') loadLog();
     if (!profile) {
@@ -2828,13 +2828,22 @@
   const noDelegation = () => ({ mode: 'or', delegates: [], from: [], voted: {}, requests: [] });
   let deleg = noDelegation();
   let delSig = null;
-  const MODES = [
-    ['or', 'OR', 'You or any delegate can grant.'],
-    ['and', 'AND', 'You and one delegate must both grant.'],
-    ['all', 'All', 'You and every delegate must grant.'],
-    ['only', 'Delegate only', 'Only a delegate can grant. You can still deny.'],
-  ];
-  const voted = (r) => deleg.voted[r.id] === true;
+  const OR = 'M12 6c6 8 6 20 0 28 16 0 26-4 32-14C38 10 28 6 12 6z';
+  const XOR = OR + 'M6 6c6 8 6 20 0 28';
+  const AND = 'M14 6h14a14 14 0 0 1 0 28H14z';
+  const NOT = 'M14 6l28 14-28 14z';
+  const GATES = {
+    and: { bits: '0001', path: AND, tip: 42, rule: 'Grants only when you and your delegate both say yes.' },
+    or: { bits: '0111', path: OR, tip: 44, rule: 'Grants when you or your delegate says yes.' },
+    not: { bits: '1010', path: NOT, tip: 42, bubble: true, rule: 'Only your delegate counts. A no grants access, a yes denies it.' },
+    nand: { bits: '1110', path: AND, tip: 42, bubble: true, rule: 'Grants unless you both say yes. A no grants access.' },
+    nor: { bits: '1000', path: OR, tip: 44, bubble: true, rule: 'Grants only when you both say no.' },
+    xor: { bits: '0110', path: XOR, tip: 44, rule: 'Grants when exactly one of you says yes.' },
+    xnor: { bits: '1001', path: XOR, tip: 44, bubble: true, rule: 'Grants when your answers match, even two no answers.' },
+  };
+  const plain = (gate) => gate === 'and' || gate === 'or';
+  const trial = { gate: null, a: 0, b: 0 };
+  const voted = (r) => deleg.voted[r.id] !== undefined;
   const shared = () => deleg.delegates.some((d) => d.accepted);
   const modeOf = (r) => (r.for ? r.mode : shared() ? deleg.mode : 'or');
   const rpc = async (name, args) => {
@@ -2859,8 +2868,8 @@
     if (r.invite) return r.email + ' wants you to grant or deny app requests for them.';
     const status = statusOf(r);
     const whose = r.for ? 'For ' + r.for + '. ' : '';
-    if (status === 'pending' && voted(r)) return whose + 'You approved. Waiting for the other approval.';
-    if (status === 'pending') return whose + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
+    if (status === 'pending' && voted(r)) return whose + 'You answered. Waiting for the other answer.';
+    if (status === 'pending') return whose + (r.for || shared() ? GATES[modeOf(r)].rule + ' ' : '') + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
     if (status === 'approved') return whose + 'Authenticated with ' + (r.for ? 'their' : 'your') + ' Authcard. Shared: ' + listScopes(r.granted) + '.';
     if (status === 'denied') return whose + 'Authentication denied. Nothing was shared.';
     return whose + 'Auth request expired. Nothing was shared.';
@@ -3042,18 +3051,21 @@
   }
 
   function fillRequest(node, r) {
+    const gate = modeOf(r);
+    const idle = gate === 'not' && !r.for;
+    const choices = [[plain(gate) ? 'Deny' : 'No', false, 'btn note-btn gs-btn-dark'], [plain(gate) ? 'Grant Access' : 'Yes', true, 'btn btn-primary note-btn']];
     const row = el('div', 'req-row');
     const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
     left.dataset.until = deadlines.get(r.id);
     const actions = el('div', 'req-cta');
-    [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']].slice(0, !r.for && modeOf(r) === 'only' ? 1 : 2).forEach(([label, approve, cls]) => {
+    (idle ? [['Dismiss', false, 'btn note-btn gs-btn-dark']] : choices).forEach(([label, approve, cls]) => {
       const b = el('button', cls, label);
       b.type = 'button';
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
         if (frontId !== r.id || Date.now() - frontSince <= 600) return;
-        if (!approve) decide(r.id, false);
-        else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, true); });
+        if (idle || (!approve && plain(gate))) decide(r.id, false);
+        else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, approve); });
       });
       actions.appendChild(b);
     });
@@ -3158,7 +3170,7 @@
     answering.delete(id);
     if (!user || user.id !== uid) return;
     if (d.error) failures.set(id, d.error);
-    else if (d.status === 'pending') deleg.voted[id] = true;
+    else if (d.status === 'pending') deleg.voted[id] = approve;
     else requests = requests.map((r) => (r.id === id ? { ...r, status: d.status, granted: d.granted } : r));
     paintNotes();
     loadActivity();
@@ -3197,6 +3209,7 @@
     const sig = JSON.stringify([deleg.mode, deleg.delegates, deleg.from, [...answering]]);
     if (sig === delSig) return;
     delSig = sig;
+    paintLogic();
     const action = (label, id, accept) => {
       const b = el('button', 'note-btn gs-btn-dark', label);
       b.type = 'button';
@@ -3214,17 +3227,18 @@
       box.append(...(rows.length ? rows : [el('div', 'row opt', empty)]));
       return box;
     };
-    const chips = el('div', 'chips');
-    MODES.forEach(([mode, label]) => {
-      const b = el('button', 'chip', label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(deleg.mode === mode));
-      b.addEventListener('click', () => setMode(mode));
-      chips.append(b);
+    const logics = el('button', 'row');
+    logics.type = 'button';
+    logics.append(el('span', null, 'Logics'), el('span', 'row-val empty', deleg.mode.toUpperCase()));
+    logics.addEventListener('click', () => {
+      Object.assign(trial, { gate: deleg.mode, a: 0, b: 0 });
+      paintLogic();
+      openSheet('logic');
     });
+    const inner = el('div', 'grp');
+    inner.append(logics);
     $('delList').replaceChildren(
-      el('p', 'set-sub', 'Approval'), chips,
-      el('p', 'set-sub', MODES.find((m) => m[0] === deleg.mode)[2]),
+      inner,
       el('p', 'set-sub', 'Your delegates'),
       group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'No delegates yet'),
       el('p', 'set-sub', 'Delegated to you'),
@@ -3232,6 +3246,70 @@
         ? line(f.email, 'Active', action('Leave', f.id, false))
         : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'No one yet')
     );
+  }
+
+  function gateShape(name) {
+    const g = GATES[name];
+    const parts = [svgEl('path', { d: g.path })];
+    if (g.bubble) parts.push(svgEl('circle', { cx: g.tip + 3.5, cy: 20, r: 3.5 }));
+    return parts;
+  }
+
+  function paintLogic() {
+    const name = trial.gate || deleg.mode;
+    const g = GATES[name];
+    const single = name === 'not';
+    const out = Number(g.bits[trial.a * 2 + trial.b]);
+    const focused = document.activeElement && document.activeElement.dataset.key;
+    const map = svgEl('svg', { viewBox: '0 0 320 170', class: 'logic-map', role: 'group', 'aria-label': name.toUpperCase() + ' diagram' });
+    const wire = (d, on) => svgEl('path', { d, class: on ? '' : 'off' });
+    const node = (x, y, value, caption, key) => {
+      const box = svgEl('g', key ? { role: 'button', tabindex: 0, 'data-key': key, 'aria-label': caption + ' answers ' + (value ? 'yes' : 'no') } : {});
+      const digit = svgEl('text', { x, y: y + 6 });
+      const label = svgEl('text', { x, y: y + 34, class: 'cap' });
+      digit.textContent = value;
+      label.textContent = caption;
+      box.append(svgEl('circle', { cx: x, cy: y, r: 18, class: value ? 'node' : 'node off' }), digit, label);
+      if (key) {
+        const flip = () => { trial[key] ^= 1; paintLogic(); };
+        box.addEventListener('click', flip);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      }
+      return box;
+    };
+    const shape = svgEl('g', { transform: 'translate(110 45) scale(2)', 'stroke-width': 1.2 });
+    shape.append(...gateShape(name));
+    if (!single) map.append(wire('M52 40H100V69H136', trial.a), node(34, 40, trial.a, 'You', 'a'));
+    map.append(
+      wire(single ? 'M52 125H100V85H138' : 'M52 125H100V101H136', trial.b),
+      node(34, 125, trial.b, 'Delegate', 'b'),
+      shape,
+      wire('M' + (110 + 2 * (g.tip + (g.bubble ? 7 : 0))) + ' 85H268', out),
+      node(286, 85, out, out ? 'Granted' : 'Denied')
+    );
+    const list = el('div', 'logic-gates');
+    Object.keys(GATES).forEach((key) => {
+      const b = el('button', 'logic-gate');
+      b.type = 'button';
+      b.dataset.key = 'gate-' + key;
+      b.setAttribute('aria-pressed', String(key === name));
+      const icon = svgEl('svg', { viewBox: '0 0 56 40', 'aria-hidden': 'true' });
+      icon.append(...gateShape(key));
+      b.append(icon, el('span', null, key.toUpperCase()));
+      b.addEventListener('click', () => { trial.gate = key; paintLogic(); });
+      list.append(b);
+    });
+    const use = el('button', 'btn btn-primary', name === deleg.mode ? name.toUpperCase() + ' is in use' : 'Use ' + name.toUpperCase());
+    use.type = 'button';
+    use.disabled = name === deleg.mode;
+    use.addEventListener('click', () => setMode(name));
+    const actions = el('div', 'ask-actions');
+    actions.append(use);
+    $('logicView').replaceChildren(map, el('p', 'set-sub', g.rule), list, actions);
+    if (focused) {
+      const again = $('logicView').querySelector('[data-key="' + focused + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
   }
 
   async function answerDelegation(id, accept) {
@@ -3256,7 +3334,8 @@
     if (mode === deleg.mode || !(await prints.gate())) return;
     const d = await rpc('delegation_set_mode', { p_mode: mode });
     note($('delMsg'), d.error);
-    loadActivity();
+    await loadActivity();
+    if (d.error && openName === 'logic') closeSheet();
   }
 
   $('delForm').addEventListener('submit', async (e) => {
@@ -3295,6 +3374,8 @@
     details = {};
     deleg = noDelegation();
     delSig = null;
+    trial.gate = null;
+    $('logicView').replaceChildren();
     $('delList').replaceChildren();
     $('delTo').value = '';
     note($('delMsg'), '');

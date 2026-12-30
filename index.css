@@ -407,7 +407,7 @@ html.splash-on .app .hop { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
 
 #editSheet, #notifSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { background: var(--bg); }
-:is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
+:is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #logicSheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
@@ -415,14 +415,14 @@ html.splash-on .app .hop { animation: none; }
 
 .home { padding-bottom: env(safe-area-inset-bottom); }
 #profileSheet, #editSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }
-.set-top, #profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #delegationSheet .sheet-body, #personalizeSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
+.set-top, #profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #delegationSheet .sheet-body, #logicSheet .sheet-body, #personalizeSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
 .set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--strong); cursor: pointer; }
 .back svg { width: 18px; height: 18px; }
 #infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
 .sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: var(--strong); }
 #editSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { outline: none; }
-#profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #delegationSheet .sheet-body, #personalizeSheet .sheet-body { padding-top: 8px; }
+#profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #delegationSheet .sheet-body, #logicSheet .sheet-body, #personalizeSheet .sheet-body { padding-top: 8px; }
 #profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #profileSheet .sheet-body { padding: 16px 0 max(20px, env(safe-area-inset-bottom)); }
 .set-top { position: relative; z-index: 2; flex: none; }
@@ -598,8 +598,17 @@ div.row { cursor: default; }
 #actList div.row::after { content: none; }
 #delList { margin-top: 20px; }
 #delList .set-sub { margin: 16px 4px 8px; }
-#delList .chips { padding: 0 4px; }
 #delList div.row::after { content: none; }
+.logic-map { display: block; width: 100%; fill: none; stroke: var(--white); stroke-width: 2; stroke-linejoin: round; }
+.logic-map .off { stroke: var(--faint); stroke-dasharray: 5 5; }
+.logic-map text { fill: var(--white); stroke: none; font: 600 16px var(--sans); text-anchor: middle; }
+.logic-map text.cap { fill: var(--muted); font-weight: 400; font-size: 12px; }
+.logic-map [role="button"] { cursor: pointer; }
+.logic-map circle.node { fill: var(--surface); }
+.logic-gates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+.logic-gate { padding: 8px 4px; border: 0; border-radius: 14px; background: var(--surface); color: var(--muted); font: inherit; font-size: 0.75rem; cursor: pointer; }
+.logic-gate svg { display: block; width: 100%; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; }
+.logic-gate[aria-pressed="true"] { color: var(--white); box-shadow: 0 0 0 1.5px var(--white) inset; }
 .del-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #typeBtn > span:first-child { display: grid; flex: 1; gap: 4px; min-width: 0; padding-block: 14px; }
 :root { --strong: #fff; --on-fill: #101211; --fill: var(--white-2); --faint: rgba(206, 203, 203, 0.35); }
