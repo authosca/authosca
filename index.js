@@ -3441,10 +3441,11 @@
     ['accent', 'Accent', ['mono', 'blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal'], 'Colors buttons and switches.'],
     ['vibration', 'Vibration', ['on', 'off'], 'A short buzz when you tap.'],
     ['motion', 'Motion', ['on', 'off'], 'Turn off to stop animations.'],
-    ['font', 'Font', ['default', 'inter', 'serif', 'system', 'mono'], 'Used across Authosca.'],
+    ['font', 'Font', ['default', 'manrope', 'nunito', 'lora', 'atkinson'], 'Used across Authosca.'],
     ['size', 'Text size', ['small', 'medium', 'large'], 'Changes how big text appears.'],
   ];
   if (prefs.size === 'xl') prefs.size = 'large';
+  if (['inter', 'serif', 'system', 'mono'].includes(prefs.font)) prefs.font = { inter: 'manrope', serif: 'lora' }[prefs.font] || 'default';
   const label = (value) => value[0].toUpperCase() + value.slice(1);
   const lightNow = () => {
     if (prefs.theme === 'system') return system.matches;

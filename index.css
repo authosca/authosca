@@ -605,10 +605,10 @@ div.row { cursor: default; }
 :root[data-accent="teal"], .pz-dot[data-accent="teal"] { --accent: #0f766e; }
 .pz-dot[data-accent="mono"] { --accent: initial; }
 :root[data-accent]:not([data-accent="mono"]) { --white-grad: linear-gradient(135deg, var(--accent), var(--accent)); --on-fill: #fff; --fill: var(--accent); }
-:root[data-font="inter"] { --sans: "Inter", system-ui, sans-serif; }
-:root[data-font="serif"] { --sans: "Newsreader", Georgia, serif; }
-:root[data-font="system"] { --sans: system-ui, sans-serif; --serif: system-ui, sans-serif; }
-:root[data-font="mono"] { --sans: ui-monospace, "Roboto Mono", monospace; --serif: ui-monospace, "Roboto Mono", monospace; }
+:root[data-font="manrope"] { --sans: "Manrope", system-ui, sans-serif; }
+:root[data-font="nunito"] { --sans: "Nunito", system-ui, sans-serif; }
+:root[data-font="lora"] { --sans: "Lora", Georgia, serif; }
+:root[data-font="atkinson"] { --sans: "Atkinson Hyperlegible", system-ui, sans-serif; }
 :root[data-size="small"] { font-size: 93.75%; }
 :root[data-size="large"] { font-size: 109.375%; }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01s !important; transition-delay: 0s !important; }
