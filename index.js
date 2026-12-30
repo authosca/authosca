@@ -3488,7 +3488,7 @@
     const view = make('div', 'ask');
     const title = make('h3');
     const hint = make('p', 'ask-hint');
-    const options = make('div', 'chips');
+    const options = make('div');
     const find = (key) => GROUPS.find((group) => group[0] === key);
     function show(key) {
       list.hidden = !!key;
@@ -3497,10 +3497,11 @@
       if (!key) return;
       const [, name, values, about] = find(key);
       title.textContent = name;
+      options.className = key === 'accent' ? 'chips' : 'grp';
       hint.textContent = about;
       options.replaceChildren(...values.map((value) => {
         const accent = key === 'accent';
-        const b = make('button', accent ? 'pz-dot' : 'chip', accent ? '' : label(value));
+        const b = make('button', accent ? 'pz-dot' : 'row opt', accent ? '' : label(value));
         if (accent) {
           b.dataset.accent = value;
           b.setAttribute('aria-label', label(value));
