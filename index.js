@@ -3215,11 +3215,11 @@
     };
     $('delList').replaceChildren(
       el('p', 'set-sub', 'Your delegates'),
-      group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'No delegates yet'),
+      group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'None'),
       el('p', 'set-sub', 'Delegated to you'),
       group(deleg.from.map((f) => (f.accepted
         ? line(f.email, 'Active', action('Leave', f.id, false))
-        : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'No one yet')
+        : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'None')
     );
   }
 
