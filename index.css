@@ -402,7 +402,7 @@ html.splash-on .app .hop { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
 
 #editSheet, #notifSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { background: var(--bg); }
-:is(#editSheet, #devicesSheet, #activitySheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
+:is(#editSheet, #devicesSheet, #activitySheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
@@ -410,14 +410,14 @@ html.splash-on .app .hop { animation: none; }
 
 .home { padding-bottom: env(safe-area-inset-bottom); }
 #profileSheet, #editSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); }
-.set-top, #profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
+.set-top, #profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #personalizeSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
 .set-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: max(8px, env(safe-area-inset-top)) 12px 8px; }
 .glyph, .back { grid-column: 1; justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--strong); cursor: pointer; }
 .back svg { width: 18px; height: 18px; }
 #infoBtn { grid-column: 3; justify-self: end; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1.05rem; font-weight: 700; line-height: 1; }
 .sheet .set-top h2 { grid-column: 2; font-family: "Plus Jakarta Sans", var(--sans); font-size: 1rem; font-weight: 700; color: var(--strong); }
 #editSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { outline: none; }
-#profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body { padding-top: 8px; }
+#profileSheet .sheet-body, #editSheet .sheet-body, #devicesSheet .sheet-body, #activitySheet .sheet-body, #personalizeSheet .sheet-body { padding-top: 8px; }
 #profileSheet .set-top { max-width: none; padding: max(8px, env(safe-area-inset-top)) max(12px, calc(50% - 208px)) 8px; background: var(--surface); border-bottom: 1px solid var(--line); }
 #profileSheet .sheet-body { padding: 16px 0 max(20px, env(safe-area-inset-bottom)); }
 .set-top { position: relative; z-index: 2; flex: none; }
@@ -609,14 +609,8 @@ div.row { cursor: default; }
 :root[data-font="serif"] { --sans: "Newsreader", Georgia, serif; }
 :root[data-font="system"] { --sans: system-ui, sans-serif; --serif: system-ui, sans-serif; }
 :root[data-font="mono"] { --sans: ui-monospace, "Roboto Mono", monospace; --serif: ui-monospace, "Roboto Mono", monospace; }
-:root[data-size="small"] { font-size: 87.5%; }
-:root[data-size="large"] { font-size: 112.5%; }
-:root[data-size="xl"] { font-size: 125%; }
+:root[data-size="small"] { font-size: 93.75%; }
+:root[data-size="large"] { font-size: 109.375%; }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01s !important; transition-delay: 0s !important; }
-#personalizeSheet .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; }
-.pz h4 { margin: 18px 4px 8px; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.pz-set { display: flex; flex-wrap: wrap; gap: 8px; }
-.pz .chip { background: var(--surface); }
-.pz .chip[aria-pressed="true"] { background: var(--white-grad); }
 .pz .pz-dot { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, linear-gradient(135deg, #fff 50%, #101211 50%)); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .pz .pz-dot[aria-pressed="true"] { outline: 2px solid var(--strong); outline-offset: 2px; }

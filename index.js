@@ -3437,13 +3437,15 @@
   const prefs = { theme: 'dark', accent: 'mono', vibration: 'on', motion: 'on', font: 'default', size: 'medium' };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(KEY))); } catch (_) {}
   const GROUPS = [
-    ['theme', 'Theme', ['light', 'dark', 'auto', 'system']],
-    ['accent', 'Accent', ['mono', 'blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal']],
-    ['vibration', 'Vibration', ['on', 'off']],
-    ['motion', 'Motion', ['on', 'off']],
-    ['font', 'Font', ['default', 'inter', 'serif', 'system', 'mono']],
-    ['size', 'Text size', ['small', 'medium', 'large', 'xl']],
+    ['theme', 'Theme', ['light', 'dark', 'auto', 'system'], 'Auto is light from 6am to 6pm.'],
+    ['accent', 'Accent', ['mono', 'blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal'], 'Colors buttons and switches.'],
+    ['vibration', 'Vibration', ['on', 'off'], 'A short buzz when you tap.'],
+    ['motion', 'Motion', ['on', 'off'], 'Turn off to stop animations.'],
+    ['font', 'Font', ['default', 'inter', 'serif', 'system', 'mono'], 'Used across Authosca.'],
+    ['size', 'Text size', ['small', 'medium', 'large'], 'Changes how big text appears.'],
   ];
+  if (prefs.size === 'xl') prefs.size = 'large';
+  const label = (value) => value[0].toUpperCase() + value.slice(1);
   const lightNow = () => {
     if (prefs.theme === 'system') return system.matches;
     if (prefs.theme !== 'auto') return prefs.theme === 'light';
@@ -3459,6 +3461,7 @@
     document.querySelector('meta[name="color-scheme"]').content = theme;
     document.querySelector('link[rel="icon"]').href = 'resource/brand/trans/' + (theme === 'light' ? 'Light' : 'Dark') + '.png';
     document.querySelectorAll('[data-pref]').forEach((b) => b.setAttribute('aria-pressed', String(prefs[b.dataset.pref] === b.dataset.value)));
+    document.querySelectorAll('[data-now]').forEach((n) => { n.textContent = n.dataset.now === 'vibration' && !navigator.vibrate ? 'Not supported' : label(prefs[n.dataset.now]); });
   }
   function choose(key, value) {
     if (prefs[key] === value) return;
@@ -3472,36 +3475,63 @@
   function build() {
     const sheet = document.getElementById('personalizeSheet');
     if (!sheet) return;
-    const body = document.createElement('div');
-    body.className = 'sheet-body pz';
-    GROUPS.forEach(([key, title, values]) => {
-      const head = document.createElement('h4');
-      head.textContent = title;
-      const set = document.createElement('div');
-      set.className = 'pz-set';
-      set.setAttribute('role', 'group');
-      set.setAttribute('aria-label', title);
-      values.forEach((value) => {
-        const b = document.createElement('button');
-        const name = value === 'xl' ? 'Extra large' : value[0].toUpperCase() + value.slice(1);
-        b.type = 'button';
+    const make = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text) node.textContent = text;
+      if (tag === 'button') node.type = 'button';
+      return node;
+    };
+    const body = make('div', 'sheet-body pz');
+    const list = make('div');
+    const view = make('div', 'ask');
+    const title = make('h3');
+    const hint = make('p', 'ask-hint');
+    const options = make('div', 'chips');
+    const find = (key) => GROUPS.find((group) => group[0] === key);
+    function show(key) {
+      list.hidden = !!key;
+      view.hidden = !key;
+      body.scrollTop = 0;
+      if (!key) return;
+      const [, name, values, about] = find(key);
+      title.textContent = name;
+      hint.textContent = about;
+      options.replaceChildren(...values.map((value) => {
+        const accent = key === 'accent';
+        const b = make('button', accent ? 'pz-dot' : 'chip', accent ? '' : label(value));
+        if (accent) {
+          b.dataset.accent = value;
+          b.setAttribute('aria-label', label(value));
+        }
         b.dataset.pref = key;
         b.dataset.value = value;
-        if (key === 'accent') {
-          b.className = 'pz-dot';
-          b.dataset.accent = value;
-          b.setAttribute('aria-label', name);
-        } else {
-          b.className = 'chip';
-          b.textContent = name;
-        }
-        if (key === 'vibration' && !navigator.vibrate) b.disabled = true;
         b.addEventListener('click', () => choose(key, value));
-        set.append(b);
+        return b;
+      }));
+      apply();
+    }
+    [['theme', 'accent'], ['font', 'size'], ['vibration', 'motion']].forEach((keys) => {
+      const card = make('div', 'grp');
+      keys.forEach((key) => {
+        const row = make('button', 'row');
+        const value = make('span', 'row-val');
+        value.dataset.now = key;
+        row.append(make('span', null, find(key)[1]), value);
+        row.disabled = key === 'vibration' && !navigator.vibrate;
+        row.addEventListener('click', () => {
+          history.pushState({ ...history.state, pref: key }, '');
+          show(key);
+        });
+        card.append(row);
       });
-      body.append(head, set);
+      list.append(card);
     });
+    window.addEventListener('popstate', () => show(history.state && history.state.pref));
+    view.append(title, hint, options);
+    body.append(list, view);
     sheet.append(body);
+    show(null);
     apply();
   }
   apply();
