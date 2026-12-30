@@ -26,6 +26,15 @@
   <link rel="stylesheet" href="index.css">
   <script>
     try {
+      const p = JSON.parse(localStorage.getItem('authosca:prefs')) || {};
+      const d = document.documentElement.dataset;
+      const h = new Date().getHours();
+      const light = p.theme === 'system' ? matchMedia('(prefers-color-scheme: light)').matches : p.theme === 'auto' ? h >= 6 && h < 18 : p.theme === 'light';
+      d.theme = light ? 'light' : 'dark';
+      ['accent', 'motion', 'font', 'size'].forEach((k) => { if (p[k]) d[k] = p[k]; });
+      if (light) document.querySelector('meta[name="theme-color"]').content = '#f3f2f0';
+    } catch (e) {}
+    try {
       if (localStorage.getItem('sb-nxmrdvivltobtdfanojc-auth-token') || /[?&]code=/.test(location.search) || /access_token=/.test(location.hash))
         document.documentElement.classList.add('splash-on');
     } catch (e) {}
