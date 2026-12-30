@@ -2283,8 +2283,12 @@
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
     ['Protection', '<path stroke="rgba(206,203,203,0.75)" d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
     ['Schedules', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'],
+    ['Community', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'],
     ['Organization', '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9"/>'],
+    ['Laboratory', '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9"/>'],
   ];
+  const TYPED = ['community', 'organization', 'laboratory'];
+  const pageRows = {};
   const group = $('setBody').appendChild(el('div', 'set-group'));
   PAGES.forEach(([label, icon]) => {
     const key = label.toLowerCase();
@@ -2298,7 +2302,45 @@
     row.querySelector('.set-icon').innerHTML = icon;
     row.querySelector('span').textContent = label;
     row.addEventListener('click', () => openSheet(key));
-    group.appendChild(row);
+    pageRows[key] = row;
+  });
+  const typeBtn = $('typeBtn');
+  let accountType = null;
+  function paintType() {
+    const producer = accountType === 'producer';
+    const github = ((user && user.app_metadata && user.app_metadata.providers) || []).includes('github');
+    const shown = github ? TYPED : [producer ? 'organization' : 'community'];
+    typeBtn.disabled = !accountType;
+    typeBtn.firstElementChild.textContent = producer ? 'Degrade' : 'Upgrade';
+    typeBtn.lastElementChild.textContent = producer ? 'Producer' : 'Consumer';
+    group.replaceChildren(...Object.keys(pageRows).filter((k) => !TYPED.includes(k) || shown.includes(k)).map((k) => pageRows[k]));
+  }
+  function keepType(type) {
+    try { localStorage.setItem('authosca:type:' + user.id, type); } catch (_) {}
+  }
+  async function syncType() {
+    if (!sb || !user) return;
+    const uid = user.id;
+    const { data, error } = await sb.from('account_types').select('type').maybeSingle();
+    if (error || !user || user.id !== uid) return;
+    accountType = data ? data.type : 'consumer';
+    keepType(accountType);
+    paintType();
+  }
+  typeBtn.addEventListener('click', async () => {
+    if (!sb || !user || !accountType) return;
+    const uid = user.id;
+    const next = accountType === 'producer' ? 'consumer' : 'producer';
+    typeBtn.disabled = true;
+    const { error } = await sb.rpc('set_account_type', { next_type: next });
+    if (!user || user.id !== uid) return;
+    if (error) {
+      paintType();
+      note($('infoMsg'), "Couldn't change your account type. Try again.");
+      return;
+    }
+    keepType(next);
+    location.reload();
   });
   const scrim = $('scrim');
   const home = $('home');
@@ -2329,7 +2371,10 @@
     $('setBody').toggleAttribute('inert', about);
     $('infoBtn').setAttribute('aria-expanded', String(about));
     if (name !== 'edit') showField(null);
-    if (name === 'profile') syncProviders(!last);
+    if (name === 'profile') {
+      syncProviders(!last);
+      syncType();
+    }
     if (last === 'finger' || last === 'face') prints.leave();
     if (name === 'finger') prints.showFinger();
     else if (name === 'face') prints.showFace();
@@ -3268,6 +3313,10 @@
     try { prov = localStorage.getItem('authosca:prov:' + user.id); } catch (_) {}
     foldProviders(prov === '1', true);
     syncProviders(true);
+    accountType = null;
+    try { accountType = localStorage.getItem('authosca:type:' + user.id); } catch (_) {}
+    paintType();
+    syncType();
     delete pendingPhotos.avatar_url;
     delete pendingPhotos.cover_url;
     loadFailed = false;
