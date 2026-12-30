@@ -407,7 +407,7 @@ html.splash-on .app .hop { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
 
 #editSheet, #notifSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { background: var(--bg); }
-:is(#editSheet, #devicesSheet, #activitySheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
+:is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
@@ -596,6 +596,11 @@ div.row { cursor: default; }
 #actList .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #actList .row-val { flex: none; }
 #actList div.row::after { content: none; }
+#delList { margin-top: 20px; }
+#delList .set-sub { margin: 16px 4px 8px; }
+#delList .chips { padding: 0 4px; }
+#delList div.row::after { content: none; }
+.del-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #typeBtn > span:first-child { display: grid; flex: 1; gap: 4px; min-width: 0; padding-block: 14px; }
 :root { --strong: #fff; --on-fill: #101211; --fill: var(--white-2); --faint: rgba(206, 203, 203, 0.35); }
 :root[data-theme="light"] { color-scheme: light; --bg: #f3f2f0; --line: rgba(0, 0, 0, 0.1); --white-2: #1b1f1e; --white-3: #3c4140; --text: #1b1f1e; --muted: rgba(35, 40, 39, 0.66); --faint: rgba(35, 40, 39, 0.38); --surface: #fff; --raise: #e7e5e2; --raise-hi: #dcdad6; --white: #101211; --strong: #000; --on-fill: #f6f5f3; --white-grad: linear-gradient(135deg, #3c4140, #101211); }

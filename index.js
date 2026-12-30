@@ -1292,6 +1292,14 @@
       open,
       allowed,
       approve,
+      gate: async () => {
+        if (!saved) await refresh();
+        const kind = ['finger', 'face'].find((k) => twoStep[k]);
+        if (!kind) return true;
+        if (finish) return false;
+        delete viewing[kind];
+        return allow(kind);
+      },
       keep: (ids) => {
         live = ids;
         if (target && !ids.includes(target)) cancelCheck();
@@ -2275,7 +2283,7 @@
     if (file) importProfile(file);
   });
 
-  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), notif: $('notifSheet') };
+  const sheets = { profile: $('profileSheet'), edit: $('editSheet'), identity: $('identitySheet'), finger: $('fingerSheet'), face: $('faceSheet'), devices: $('devicesSheet'), activity: $('activitySheet'), providers: $('providersSheet'), provider: $('providerSheet'), authcard: $('authcardSheet'), delegation: $('delegationSheet'), notif: $('notifSheet') };
   const PAGES = [
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
@@ -2424,7 +2432,7 @@
     if (!user || goingBack || name === openName) return;
     showSheet(name);
     pushSheet({ sheet: name });
-    if (name === 'profile' || name === 'notif') loadActivity();
+    if (name === 'profile' || name === 'notif' || name === 'delegation') loadActivity();
     if (name === 'devices') loadDevices();
     if (name === 'activity') loadLog();
     if (!profile) {
@@ -2454,6 +2462,7 @@
   $('faceBtn').addEventListener('click', async () => { if (await prints.open('face') && openName === 'identity') openSheet('face'); });
   $('devicesBtn').addEventListener('click', () => openSheet('devices'));
   $('activityBtn').addEventListener('click', () => openSheet('activity'));
+  $('delegateBtn').addEventListener('click', () => openSheet('delegation'));
   $('setProviders').addEventListener('click', () => { openSheet('providers'); if (openName === 'providers') window.showProviders(sb, () => openSheet('provider'), leaveProviders); });
 
 (() => {
@@ -2816,6 +2825,22 @@
   let notesSig = null;
   let tick = null;
   let activitySeq = 0;
+  const noDelegation = () => ({ mode: 'or', delegates: [], from: [], voted: {}, requests: [] });
+  let deleg = noDelegation();
+  let delSig = null;
+  const MODES = [
+    ['or', 'OR', 'You or any delegate can grant.'],
+    ['and', 'AND', 'You and one delegate must both grant.'],
+    ['all', 'All', 'You and every delegate must grant.'],
+    ['only', 'Delegate only', 'Only a delegate can grant. You can still deny.'],
+  ];
+  const voted = (r) => deleg.voted[r.id] === true;
+  const shared = () => deleg.delegates.some((d) => d.accepted);
+  const modeOf = (r) => (r.for ? r.mode : shared() ? deleg.mode : 'or');
+  const rpc = async (name, args) => {
+    const { data, error } = await sb.rpc(name, args);
+    return error ? { error: error.message } : data || {};
+  };
 
   const svgEl = (tag, attrs) => {
     const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -2831,11 +2856,14 @@
 
   function noteText(r, when = '') {
     if (r.official || r.notice) return r.text;
+    if (r.invite) return r.email + ' wants you to grant or deny app requests for them.';
     const status = statusOf(r);
-    if (status === 'pending') return 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
-    if (status === 'approved') return 'Authenticated with your Authcard. Shared: ' + listScopes(r.granted) + '.';
-    if (status === 'denied') return 'Authentication denied. Nothing was shared.';
-    return 'Auth request expired. Nothing was shared.';
+    const whose = r.for ? 'For ' + r.for + '. ' : '';
+    if (status === 'pending' && voted(r)) return whose + 'You approved. Waiting for the other approval.';
+    if (status === 'pending') return whose + 'Wants Auth with your Authcard and get your information.' + (r.scopes && r.scopes.length ? ' Requesting: ' + listScopes(r.scopes) + '.' : '');
+    if (status === 'approved') return whose + 'Authenticated with ' + (r.for ? 'their' : 'your') + ' Authcard. Shared: ' + listScopes(r.granted) + '.';
+    if (status === 'denied') return whose + 'Authentication denied. Nothing was shared.';
+    return whose + 'Auth request expired. Nothing was shared.';
   }
 
   function brandIcon(r) {
@@ -2885,7 +2913,7 @@
       who.appendChild(link);
     } else if (r.demo) {
       who.appendChild(el('span', 'note-sub', 'Sample app'));
-    } else if (!r.notice) {
+    } else if (!r.notice && !r.invite) {
       who.appendChild(el('span', 'note-sub', 'No website provided'));
     }
     head.append(brandIcon(r), who);
@@ -2980,8 +3008,9 @@
 
   function noteCard(r) {
     const card = el('article', 'note');
-    const from = details[r.id] || {};
+    const from = r.for ? r : details[r.id] || {};
     const side = r.official || r.notice ? r.kind || 'Announcement'
+      : r.invite ? 'Delegation'
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
     const head = noteHead(r);
     head.appendChild(removeButton(r));
@@ -2989,14 +3018,35 @@
     return card;
   }
 
-  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || '')].join(':');
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), modeOf(r)].join(':');
+
+  function fillInvite(node, r) {
+    const row = el('div', 'req-row');
+    const actions = el('div', 'req-cta');
+    [['Decline', false, 'btn note-btn gs-btn-dark'], ['Accept', true, 'btn btn-primary note-btn']].forEach(([label, accept, cls]) => {
+      const b = el('button', cls, label);
+      b.type = 'button';
+      b.disabled = answering.has(r.id);
+      b.addEventListener('click', () => {
+        if (frontId === r.id && Date.now() - frontSince > 600) answerDelegation(r.id, accept);
+      });
+      actions.appendChild(b);
+    });
+    row.append(actions);
+    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer('Delegation request', stamp(r.created_at)));
+    if (failures.has(r.id)) {
+      const msg = el('p', 'set-msg err', failures.get(r.id));
+      msg.setAttribute('role', 'alert');
+      node.appendChild(msg);
+    }
+  }
 
   function fillRequest(node, r) {
     const row = el('div', 'req-row');
     const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
     left.dataset.until = deadlines.get(r.id);
     const actions = el('div', 'req-cta');
-    [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']].forEach(([label, approve, cls]) => {
+    [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']].slice(0, !r.for && modeOf(r) === 'only' ? 1 : 2).forEach(([label, approve, cls]) => {
       const b = el('button', cls, label);
       b.type = 'button';
       b.disabled = answering.has(r.id);
@@ -3011,7 +3061,7 @@
     const made = new Date(r.created_at);
     meta.append(left, el('p', 'note-time', isNaN(made) ? 'Time unavailable' : made.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
     row.append(meta, actions);
-    const from = details[r.id] || {};
+    const from = r.for ? r : details[r.id] || {};
     node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer(...(r.demo ? ['Test run', 'Nothing is shared'] : [from.ip ? 'IP ' + from.ip : 'IP unknown', from.location || 'Location unknown'])));
     if (failures.has(r.id)) {
       const msg = el('p', 'set-msg err', failures.get(r.id));
@@ -3021,7 +3071,7 @@
   }
 
   function paintStack() {
-    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
+    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending' && !voted(r)) : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
     prints.keep(pending.map((r) => r.id));
     const waiting = [...pending, ...news];
@@ -3046,6 +3096,7 @@
       if (node.dataset.sig !== sig) {
         node.dataset.sig = sig;
         if (r.official || r.notice) fillNotice(node, r);
+        else if (r.invite) fillInvite(node, r);
         else fillRequest(node, r);
       }
       node.classList.toggle('front', i === 0);
@@ -3074,7 +3125,7 @@
       noteList.replaceChildren(...shown.map(noteCard));
     }
     paintStack();
-    const waiting = [...requests, sample].some((r) => r && statusOf(r) === 'pending');
+    const waiting = [...requests, sample].some((r) => r && !r.invite && statusOf(r) === 'pending');
     if (waiting && !tick) tick = setInterval(countDown, 1000);
     if (!waiting && tick) {
       clearInterval(tick);
@@ -3100,10 +3151,14 @@
     answering.add(id);
     failures.delete(id);
     paintNotes();
-    const d = await call('decide', { request_id: id, approve });
+    const asked = requests.find((r) => r.id === id);
+    const d = (asked && asked.for) || shared()
+      ? await rpc('delegation_vote', { p_request: id, p_approve: approve })
+      : await call('decide', { request_id: id, approve });
     answering.delete(id);
     if (!user || user.id !== uid) return;
     if (d.error) failures.set(id, d.error);
+    else if (d.status === 'pending') deleg.voted[id] = true;
     else requests = requests.map((r) => (r.id === id ? { ...r, status: d.status, granted: d.granted } : r));
     paintNotes();
     loadActivity();
@@ -3111,7 +3166,7 @@
   }
 
   async function loadFeed(uid) {
-    if (!sb || (Date.now() - feedAt < 60000 && requests.every((r) => details[r.id]))) return;
+    if (!sb || (Date.now() - feedAt < 60000 && requests.every((r) => r.for || r.invite || details[r.id]))) return;
     feedAt = Date.now();
     const { data, error } = await sb.functions.invoke('authosca-feed', { body: {} });
     if (error || !data || !user || user.id !== uid) return;
@@ -3123,17 +3178,101 @@
     if (!user) return;
     const uid = user.id;
     const seq = ++activitySeq;
-    const d = await call('activity');
+    const [d, g] = await Promise.all([call('activity'), rpc('delegation_feed')]);
     if (!user || user.id !== uid || seq !== activitySeq || d.error) return;
-    requests = d.activity || [];
+    if (!g.error) deleg = g;
+    const invites = deleg.from.filter((f) => !f.accepted).map((f) => ({ id: f.id, invite: true, app_name: 'Delegation', email: f.email, status: 'pending', created_at: f.created_at }));
+    requests = [...(d.activity || []), ...deleg.requests, ...invites];
+    paintDelegation();
     await loadFeed(uid).catch(() => {});
     if (!user || user.id !== uid || seq !== activitySeq) return;
     activityReady = true;
     requests.forEach((r) => {
-      if (r.status === 'pending' && !deadlines.has(r.id)) deadlines.set(r.id, Date.now() + (r.expires_in || 0) * 1000);
+      if (r.status === 'pending' && !r.invite && !deadlines.has(r.id)) deadlines.set(r.id, Date.now() + (r.expires_in || 0) * 1000);
     });
     paintNotes();
   }
+
+  function paintDelegation() {
+    const sig = JSON.stringify([deleg.mode, deleg.delegates, deleg.from, [...answering]]);
+    if (sig === delSig) return;
+    delSig = sig;
+    const action = (label, id, accept) => {
+      const b = el('button', 'note-btn gs-btn-dark', label);
+      b.type = 'button';
+      b.disabled = answering.has(id);
+      b.addEventListener('click', () => answerDelegation(id, accept));
+      return b;
+    };
+    const line = (email, state, ...buttons) => {
+      const row = el('div', 'row del-row');
+      row.append(el('span', null, email), el('span', 'row-val empty', state), ...buttons);
+      return row;
+    };
+    const group = (rows, empty) => {
+      const box = el('div', 'grp');
+      box.append(...(rows.length ? rows : [el('div', 'row opt', empty)]));
+      return box;
+    };
+    const chips = el('div', 'chips');
+    MODES.forEach(([mode, label]) => {
+      const b = el('button', 'chip', label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(deleg.mode === mode));
+      b.addEventListener('click', () => setMode(mode));
+      chips.append(b);
+    });
+    $('delList').replaceChildren(
+      el('p', 'set-sub', 'Approval'), chips,
+      el('p', 'set-sub', MODES.find((m) => m[0] === deleg.mode)[2]),
+      el('p', 'set-sub', 'Your delegates'),
+      group(deleg.delegates.map((d) => line(d.email, d.accepted ? 'Active' : 'Pending', action('Remove', d.id, false))), 'No delegates yet'),
+      el('p', 'set-sub', 'Delegated to you'),
+      group(deleg.from.map((f) => (f.accepted
+        ? line(f.email, 'Active', action('Leave', f.id, false))
+        : line(f.email, '', action('Decline', f.id, false), action('Accept', f.id, true)))), 'No one yet')
+    );
+  }
+
+  async function answerDelegation(id, accept) {
+    if (!user || answering.has(id)) return;
+    answering.add(id);
+    failures.delete(id);
+    note($('delMsg'), '');
+    paintNotes();
+    paintDelegation();
+    const d = await rpc('delegation_answer', { p_id: id, p_accept: accept });
+    answering.delete(id);
+    if (d.error) {
+      failures.set(id, d.error);
+      note($('delMsg'), d.error);
+    }
+    await loadActivity();
+    paintNotes();
+    paintDelegation();
+  }
+
+  async function setMode(mode) {
+    if (mode === deleg.mode || !(await prints.gate())) return;
+    const d = await rpc('delegation_set_mode', { p_mode: mode });
+    note($('delMsg'), d.error);
+    loadActivity();
+  }
+
+  $('delForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const to = $('delTo').value.trim();
+    if (!to || $('delSend').disabled) return;
+    $('delSend').disabled = true;
+    note($('delMsg'), '');
+    if (await prints.gate()) {
+      const { data, error } = await sb.rpc('delegation_invite', { p_to: to });
+      note($('delMsg'), error ? error.message : data);
+      if (!error && !data) $('delTo').value = '';
+      await loadActivity();
+    }
+    $('delSend').disabled = false;
+  });
 
   async function loadLog() {
     if (!sb || !user) return;
@@ -3154,6 +3293,11 @@
     notices = [];
     sample = null;
     details = {};
+    deleg = noDelegation();
+    delSig = null;
+    $('delList').replaceChildren();
+    $('delTo').value = '';
+    note($('delMsg'), '');
     feedAt = 0;
     activityReady = false;
     notesSig = null;
@@ -3248,6 +3392,7 @@
     stopPolling();
     askLive = sb.channel('asks:' + Date.now())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, () => loadActivity())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'delegation_pings' }, () => loadActivity())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'account_activity' }, () => loadLog())
       .subscribe();
     timer = setInterval(() => {
