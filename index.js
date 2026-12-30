@@ -2290,6 +2290,7 @@
   const TYPED = ['community', 'organization', 'laboratory'];
   const pageRows = {};
   const group = $('setBody').appendChild(el('div', 'set-group'));
+  const extra = $('setBody').appendChild(el('div', 'set-group'));
   PAGES.forEach(([label, icon]) => {
     const key = label.toLowerCase();
     const page = sheets.authcard.cloneNode(true);
@@ -2306,16 +2307,26 @@
   });
   const typeBtn = $('typeBtn');
   let accountType = null;
+  function signedInWith() {
+    if (!user) return '';
+    try {
+      const via = localStorage.getItem('authosca:via');
+      if (via) return via;
+    } catch (_) {}
+    const latest = [...(user.identities || [])].sort((a, b) => Date.parse(b.last_sign_in_at) - Date.parse(a.last_sign_in_at))[0];
+    return latest ? latest.provider : '';
+  }
   function paintType() {
     const producer = accountType === 'producer';
-    const github = ((user && user.app_metadata && user.app_metadata.providers) || []).includes('github');
-    const shown = github ? TYPED : [producer ? 'organization' : 'community'];
+    const github = signedInWith() === 'github';
+    const shown = producer ? 'organization' : 'community';
     typeBtn.disabled = !accountType;
     $('typeTitle').textContent = producer ? 'Degrade' : 'Upgrade';
-    $('typeDesc').textContent = producer ? 'Return to Consumer to get Community in Settings. Your data is kept.' : 'Become a Producer to get Organization in Settings. Your data is kept.';
+    $('typeDesc').innerHTML = producer ? 'You are currently on <em>Producer</em>, by degrading you will return to Consumer and get Community in place of Organization. Your data is kept.' : 'You are currently on <em>Consumer</em>, by upgrading you will become a Producer and get Organization in place of Community. Your data is kept.';
     typeBtn.parentElement.hidden = github;
-    typeBtn.lastElementChild.textContent = producer ? 'Producer' : 'Consumer';
-    group.replaceChildren(...Object.keys(pageRows).filter((k) => !TYPED.includes(k) || shown.includes(k)).map((k) => pageRows[k]));
+    group.replaceChildren(...Object.keys(pageRows).filter((k) => !TYPED.includes(k) || (!github && k === shown)).map((k) => pageRows[k]));
+    extra.replaceChildren(...(github ? TYPED.map((k) => pageRows[k]) : []));
+    extra.hidden = !github;
   }
   function keepType(type) {
     try { localStorage.setItem('authosca:type:' + user.id, type); } catch (_) {}
@@ -3379,6 +3390,7 @@
     b.addEventListener('click', async () => {
       if (!sb) return;
       providerBtns.forEach((x) => { x.disabled = true; });
+      try { localStorage.setItem('authosca:via', b.dataset.provider); } catch (_) {}
       const { error } = await sb.auth.signInWithOAuth({
         provider: b.dataset.provider,
         options: { redirectTo: location.origin + location.pathname, queryParams: b.dataset.provider === 'github' ? { prompt: 'select_account' } : {} },

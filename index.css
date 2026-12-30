@@ -603,4 +603,3 @@ div.row { cursor: default; }
 #actList .row-val { flex: none; }
 #actList div.row::after { content: none; }
 #typeBtn > span:first-child { display: grid; flex: 1; gap: 4px; min-width: 0; padding-block: 14px; }
-#typeBtn .row-val { flex: none; }
