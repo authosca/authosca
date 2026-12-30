@@ -2839,14 +2839,12 @@
   let delSig = null;
   let ruleShown = '';
   let ruleBusy = false;
-  const BINARY = { AND: 3, NAND: 3, XOR: 2, XNOR: 2, OR: 1, NOR: 1 };
-  const OPS = ['ALL', 'NOT', ...Object.keys(BINARY)];
-  const RISKY = ['NOT', 'NAND', 'NOR', 'XOR', 'XNOR'];
+  const BINARY = { AND: 2, OR: 1 };
+  const OPS = ['ALL', ...Object.keys(BINARY)];
   const voted = (r) => deleg.voted[r.id] !== undefined;
   const allRule = () => String(deleg.rule[0]).startsWith('ALL');
   const shared = () => deleg.rule.length > 0 && (allRule() ? deleg.delegates.some((d) => d.accepted) : deleg.rule.join() !== 'me');
   const ruled = (r) => !r.for && !r.demo && shared();
-  const isRisky = (r) => (r.for ? r.risky : ruled(r) && deleg.rule.some((t) => RISKY.includes(t)));
 
   function people() {
     const list = deleg.delegates.filter((d) => d.accepted).map((d) => {
@@ -2874,8 +2872,7 @@
     const ops = [];
     let term = true;
     for (const word of words) {
-      if (term && word === 'NOT') ops.push(word);
-      else if (term) {
+      if (term) {
         if (OPS.includes(word)) return { error: 'Add a person before ' + word + '.' };
         const id = termOf(word, list);
         if (!id) return { error: 'User not found.' };
@@ -2883,7 +2880,7 @@
         term = false;
       } else {
         if (!BINARY[word]) return { error: 'Add logic between people.' };
-        while (ops.length && (ops[ops.length - 1] === 'NOT' || BINARY[ops[ops.length - 1]] >= BINARY[word])) rpn.push(ops.pop());
+        while (ops.length && BINARY[ops[ops.length - 1]] >= BINARY[word]) rpn.push(ops.pop());
         ops.push(word);
         term = true;
       }
@@ -2896,8 +2893,7 @@
     const list = people();
     const stack = [];
     rule.forEach((t) => {
-      if (t === 'NOT') stack.push('NOT ' + stack.pop());
-      else if (BINARY[t]) {
+      if (BINARY[t]) {
         const right = stack.pop();
         stack.push(stack.pop() + ' ' + t + ' ' + right);
       } else {
@@ -3088,7 +3084,7 @@
     return card;
   }
 
-  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), r.risky, ruled(r) && toSentence(deleg.rule)].join(':');
+  const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || ''), voted(r), ruled(r) && toSentence(deleg.rule)].join(':');
 
   function fillInvite(node, r) {
     const row = el('div', 'req-row');
@@ -3112,9 +3108,8 @@
   }
 
   function fillRequest(node, r) {
-    const risky = isRisky(r);
     const idle = ruled(r) && !allRule() && !deleg.rule.includes('me');
-    const choices = [[risky ? 'No' : 'Deny', false, 'btn note-btn gs-btn-dark'], [risky ? 'Yes' : 'Grant Access', true, 'btn btn-primary note-btn']];
+    const choices = [['Deny', false, 'btn note-btn gs-btn-dark'], ['Grant Access', true, 'btn btn-primary note-btn']];
     const row = el('div', 'req-row');
     const left = el('p', 'note-time', 'Expires in ' + clock(deadlines.get(r.id) - Date.now()));
     left.dataset.until = deadlines.get(r.id);
@@ -3125,7 +3120,7 @@
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
         if (frontId !== r.id || Date.now() - frontSince <= 600) return;
-        if (idle || (!approve && !risky)) decide(r.id, false);
+        if (idle || !approve) decide(r.id, false);
         else prints.approve(r.id).then((ok) => { if (ok && frontId === r.id) decide(r.id, approve); });
       });
       actions.appendChild(b);
@@ -3312,41 +3307,44 @@
     const list = people();
     const words = wordsOf(value);
     const partial = /[^ ]$/.test(value) ? words[words.length - 1] : '';
-    const done = partial && !OPS.includes(partial) && !termOf(partial, list) ? words.slice(0, -1) : words;
-    const typing = done === words ? '' : partial;
-    const last = done[done.length - 1];
-    let next = ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'XNOR'];
-    if (done[0] === 'ALL') next = done.length === 1 ? ['AND', 'OR'] : [];
-    else if (!last || last === 'NOT' || BINARY[last]) next = ['me', ...list.map((p) => p.handle), 'NOT', ...(last ? [] : ['ALL'])];
-    const fits = next.filter((w) => w.toLowerCase().startsWith(typing.toLowerCase()));
+    const typing = !!partial && !termOf(partial, list) && ['me', 'all', 'and', 'or', ...list.map((p) => p.handle)].some((w) => w.startsWith(partial.toLowerCase()));
 
     const parts = value.split(/(\s+)/);
     $('ruleHl').replaceChildren(...parts.map((part, i) => {
       const word = wordsOf(part)[0];
       if (!word) return document.createTextNode(part);
-      const open = i === parts.length - 1 && typing && fits.length;
-      return el('span', OPS.includes(word) ? 'op' : termOf(word, list) ? 'who' : open ? '' : 'bad', part);
+      return el('span', OPS.includes(word) ? 'op' : termOf(word, list) ? 'who' : typing && i === parts.length - 1 ? '' : 'bad', part);
     }), document.createTextNode('\u200b'));
 
     const result = parseRule(words);
     const hint = !words.length ? 'Only you decide.'
-      : words[0] === 'ALL' && !result.error ? (words[1] === 'AND' ? 'Everyone, you included, must grant.' : 'Anyone, you included, can grant.')
-      : result.error ? (typing && fits.length ? '' : result.error)
-      : words.length > 3 ? 'NOT goes first, then AND, XOR, OR.' : '';
+      : typing ? ''
+      : result.error ? result.error
+      : words[0] === 'ALL' ? (words[1] === 'AND' ? 'Everyone, you included, must grant.' : 'Anyone, you included, can grant.')
+      : words.length > 3 ? 'AND goes before OR.' : '';
     if ($('ruleHint').textContent !== hint) $('ruleHint').textContent = hint;
+  }
 
-    $('ruleKeys').replaceChildren(...fits.map((word) => {
-      const b = el('button', 'chip', word);
-      b.type = 'button';
-      b.addEventListener('pointerdown', (e) => e.preventDefault());
-      b.addEventListener('click', () => {
-        const base = value.slice(0, value.length - typing.length).trimEnd();
-        $('ruleIn').value = (base ? base + ' ' : '') + word + ' ';
-        drawRule();
-      });
-      return b;
-    }));
-    $('ruleSave').disabled = ruleBusy || words.join(' ') === ruleShown;
+  async function saveRule() {
+    const words = wordsOf($('ruleIn').value);
+    const text = words.join(' ');
+    if (!sb || !user || ruleBusy || text === ruleShown) return;
+    const { rpn, error } = parseRule(words);
+    if (error) {
+      toast(error);
+      return;
+    }
+    ruleBusy = true;
+    if (await prints.gate()) {
+      const reply = await sb.rpc('delegation_set_rule', { p_rpn: rpn });
+      const problem = reply.error ? reply.error.message : reply.data;
+      if (problem) toast(problem);
+      else {
+        ruleShown = text;
+        await loadActivity();
+      }
+    }
+    ruleBusy = false;
   }
 
   async function answerDelegation(id, accept) {
@@ -3383,37 +3381,16 @@
   $('ruleIn').addEventListener('input', () => {
     const input = $('ruleIn');
     const at = input.selectionStart;
-    input.value = input.value.replace(/(^| )(all|and|or|not|nand|nor|xor|xnor)(?= )/gi, (m) => m.toUpperCase());
+    input.value = input.value.replace(/(^| )(all|and|or)(?= )/gi, (m) => m.toUpperCase());
     input.setSelectionRange(at, at);
     drawRule();
   });
   $('ruleIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    $('ruleForm').requestSubmit();
+    e.target.blur();
   });
-  $('ruleForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!sb || !user || $('ruleSave').disabled) return;
-    const { rpn, error } = parseRule(wordsOf($('ruleIn').value));
-    if (error) {
-      toast(error);
-      return;
-    }
-    ruleBusy = true;
-    drawRule();
-    if (await prints.gate()) {
-      const reply = await sb.rpc('delegation_set_rule', { p_rpn: rpn });
-      const problem = reply.error ? reply.error.message : reply.data;
-      if (problem) toast(problem);
-      else {
-        ruleShown = wordsOf($('ruleIn').value).join(' ');
-        await loadActivity();
-      }
-    }
-    ruleBusy = false;
-    drawRule();
-  });
+  $('ruleIn').addEventListener('blur', saveRule);
 
   async function loadLog() {
     if (!sb || !user) return;
@@ -3439,7 +3416,6 @@
     ruleShown = '';
     $('ruleIn').value = '';
     $('ruleHl').replaceChildren();
-    $('ruleKeys').replaceChildren();
     $('delList').replaceChildren();
     $('delTo').value = '';
     feedAt = 0;

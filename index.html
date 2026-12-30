@@ -248,13 +248,11 @@
           <input class="in" id="delTo" type="text" maxlength="254" autocapitalize="none" spellcheck="false" placeholder="Email or +63 phone" aria-label="Email or phone">
           <div class="ask-actions"><button class="btn btn-primary" id="delSend" type="submit">Request</button></div>
         </form>
-        <form class="ask" id="ruleForm" novalidate autocomplete="off">
+        <div class="ask" id="ruleForm">
           <p class="set-sub">Logic</p>
           <div class="sent"><div id="ruleHl" aria-hidden="true"></div><textarea id="ruleIn" rows="1" maxlength="200" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Blank: only you decide" aria-label="Logic sentence" aria-describedby="ruleHint"></textarea></div>
           <p class="ask-hint sent-hint" id="ruleHint" role="status"></p>
-          <div class="chips" id="ruleKeys"></div>
-          <button class="btn btn-primary" id="ruleSave" type="submit" disabled>Save</button>
-        </form>
+        </div>
         <div id="delList"></div>
       </div>
     </section>
