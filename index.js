@@ -2311,7 +2311,9 @@
     const github = ((user && user.app_metadata && user.app_metadata.providers) || []).includes('github');
     const shown = github ? TYPED : [producer ? 'organization' : 'community'];
     typeBtn.disabled = !accountType;
-    typeBtn.firstElementChild.textContent = producer ? 'Degrade' : 'Upgrade';
+    $('typeTitle').textContent = producer ? 'Degrade' : 'Upgrade';
+    $('typeDesc').textContent = producer ? 'Return to Consumer to get Community in Settings. Your data is kept.' : 'Become a Producer to get Organization in Settings. Your data is kept.';
+    typeBtn.parentElement.hidden = github;
     typeBtn.lastElementChild.textContent = producer ? 'Producer' : 'Consumer';
     group.replaceChildren(...Object.keys(pageRows).filter((k) => !TYPED.includes(k) || shown.includes(k)).map((k) => pageRows[k]));
   }
@@ -3379,7 +3381,7 @@
       providerBtns.forEach((x) => { x.disabled = true; });
       const { error } = await sb.auth.signInWithOAuth({
         provider: b.dataset.provider,
-        options: { redirectTo: location.origin + location.pathname },
+        options: { redirectTo: location.origin + location.pathname, queryParams: b.dataset.provider === 'github' ? { prompt: 'select_account' } : {} },
       });
       if (error) providerBtns.forEach((x) => { x.disabled = false; });
     })
