@@ -508,8 +508,8 @@ div.row { cursor: default; }
 .prints { margin-top: 20px; }
 #identitySheet, #fingerSheet, #faceSheet { z-index: 22; top: 0; height: 100vh; height: 100dvh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg); outline: none; transform: none; opacity: 0; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
 #identitySheet.open, #fingerSheet.open, #faceSheet.open { opacity: 1; transition: opacity 0.2s ease 0.2s; }
-:is(#identitySheet, #fingerSheet, #faceSheet) .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; padding-top: 8px; }
-:is(#identitySheet, #fingerSheet, #faceSheet) .grp { background: var(--surface); }
+:is(#identitySheet, #fingerSheet, #faceSheet, #authcardSheet) .sheet-body { width: 100%; max-width: 440px; margin-inline: auto; padding-top: 8px; }
+:is(#identitySheet, #fingerSheet, #faceSheet, #authcardSheet) .grp { background: var(--surface); }
 .steps { margin: 0 0 16px; padding: 0; list-style: none; }
 .step { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px; overflow: hidden; color: var(--muted); font-size: 0.9375rem; transition: height 0.45s var(--ease-out) 0.35s, opacity 0.3s ease 0.35s, color 0.2s ease; }
 .step + .step { box-shadow: 0 1px 0 var(--line) inset; }
@@ -599,7 +599,7 @@ div.row { cursor: default; }
 #delList .set-sub { margin: 16px 4px 8px; }
 #delList div.row::after { content: none; }
 .del-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#typeBtn > span:first-child { display: grid; flex: 1; gap: 4px; min-width: 0; padding-block: 14px; }
+:is(#typeBtn, #deliveryBtn) > span:first-child { display: grid; flex: 1; gap: 4px; min-width: 0; padding-block: 14px; }
 :root { --strong: #fff; --on-fill: #101211; --fill: var(--white-2); --faint: rgba(206, 203, 203, 0.35); }
 :root[data-theme="light"] { color-scheme: light; --bg: #f3f2f0; --line: rgba(0, 0, 0, 0.1); --white-2: #1b1f1e; --white-3: #3c4140; --text: #1b1f1e; --muted: rgba(35, 40, 39, 0.66); --faint: rgba(35, 40, 39, 0.38); --surface: #fff; --raise: #e7e5e2; --raise-hi: #dcdad6; --white: #101211; --strong: #000; --on-fill: #f6f5f3; --white-grad: linear-gradient(135deg, #3c4140, #101211); }
 :root[data-accent="blue"], .pz-dot[data-accent="blue"] { --accent: #2563eb; }

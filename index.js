@@ -2308,7 +2308,8 @@
   const extra = $('setBody').appendChild(el('div', 'set-group'));
   PAGES.forEach(([label, icon]) => {
     const key = label.toLowerCase();
-    const page = sheets.authcard.cloneNode(true);
+    const page = sheets.authcard.cloneNode(false);
+    page.append(sheets.authcard.querySelector('.set-top').cloneNode(true));
     page.id = key + 'Sheet';
     page.setAttribute('aria-label', label);
     sheets.notif.before(page);
