@@ -410,7 +410,7 @@ html.splash-on .app .hop { animation: none; }
 :is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #personalizeSheet, #providersSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
-.notes { gap: 12px; padding: 4px 0; }
+.notes { position: relative; gap: 12px; padding: 4px 0; }
 .note { padding: 14px 16px; }
 
 .home { padding-bottom: env(safe-area-inset-bottom); }

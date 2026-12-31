@@ -2871,10 +2871,10 @@
 
   function removeNote(key) {
     if (!user) return;
-    const at = [...noteList.querySelectorAll('.note-x')].findIndex((b) => b.dataset.key === key);
+    const at = [...noteList.querySelectorAll('.note:not(.out) .note-x')].findIndex((b) => b.dataset.key === key);
     remember('deleted', [key]);
     paintNotes();
-    const left = noteList.querySelectorAll('.note-x');
+    const left = noteList.querySelectorAll('.note:not(.out) .note-x');
     (left[Math.min(at, left.length - 1)] || sheets.notif).focus({ preventScroll: true });
   }
 
@@ -2891,12 +2891,9 @@
   }
 
   function visibleNotes() {
-    const timeline = [...requests].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-    const all = [...timeline, ...notices, OFFICIAL].filter((r) => !user || !has('deleted', keyOf(r)));
-    if (!user || all.length <= MAX_NOTES) return all;
-    const extra = new Set([...all].sort((a, b) => noteTime(b) - noteTime(a)).slice(MAX_NOTES).map(keyOf));
-    remember('deleted', [...extra]);
-    return all.filter((r) => !extra.has(keyOf(r)));
+    const all = [...requests, ...notices, OFFICIAL].filter((r) => !user || !has('deleted', keyOf(r))).sort((a, b) => noteTime(b) - noteTime(a));
+    if (user && all.length > MAX_NOTES) remember('deleted', all.splice(MAX_NOTES).map(keyOf));
+    return all;
   }
 
   function footer(start, end) {
@@ -2932,16 +2929,14 @@
     if (!e.target.closest('.req') && Date.now() - frontSince > TAP_GUARD_MS) closeFront();
   });
 
-  function noteCard(r) {
-    const card = el('article', 'note');
+  function fillNote(card, r) {
     const from = r.for ? r : details[r.id] || {};
     const side = r.official || r.notice ? r.kind || 'Announcement'
       : r.invite ? 'Delegation'
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
     const head = noteHead(r);
     head.appendChild(removeButton(r));
-    card.append(head, el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
-    return card;
+    card.replaceChildren(head, el('p', 'note-text', noteText(r)), ...footer(stamp(r.official && !r.notice ? user && user.created_at : r.created_at), side));
   }
 
   const stateOf = (r) => [r.id, statusOf(r), answering.has(r.id), failures.get(r.id) || '', JSON.stringify(details[r.id] || '')].join(':');
@@ -3043,15 +3038,64 @@
     }
   }
 
+  const noteNodes = new Map();
+  function renderNotes(shown) {
+    const move = noteNodes.size > 0 && sheets.notif.classList.contains('open') && !reduceMotion();
+    const ease = 'cubic-bezier(0.23, 1, 0.32, 1)';
+    const was = new Map();
+    if (move) noteNodes.forEach((n, key) => was.set(key, n.getBoundingClientRect().top));
+    const keep = new Set(shown.map(keyOf));
+    const gone = [...noteNodes].filter(([key]) => !keep.has(key));
+    const spots = gone.map(([, n]) => [n.offsetTop, n.offsetLeft, n.offsetWidth]);
+    gone.forEach(([key, n], i) => {
+      noteNodes.delete(key);
+      if (!move) return n.remove();
+      const [top, left, width] = spots[i];
+      n.getAnimations().forEach((a) => a.cancel());
+      Object.assign(n.style, { position: 'absolute', top: top + 'px', left: left + 'px', width: width + 'px' });
+      n.classList.add('out');
+      n.inert = true;
+      n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).onfinish = () => n.remove();
+    });
+    let last = null;
+    shown.forEach((r) => {
+      const key = keyOf(r);
+      let n = noteNodes.get(key);
+      if (!n) {
+        n = el('article', 'note');
+        noteNodes.set(key, n);
+      }
+      const sig = (user ? user.id : '') + (r.official || r.notice ? JSON.stringify(r) : stateOf(r));
+      if (n.dataset.sig !== sig) {
+        n.dataset.sig = sig;
+        fillNote(n, r);
+      }
+      let at = last ? last.nextSibling : noteList.firstChild;
+      while (at && at.classList.contains('out')) at = at.nextSibling;
+      if (at !== n) noteList.insertBefore(n, at);
+      last = n;
+    });
+    if (!move) return;
+    noteNodes.forEach((n, key) => {
+      n.getAnimations().forEach((a) => a.cancel());
+      if (!was.has(key)) {
+        n.animate([{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 150, easing: ease, fill: 'backwards' });
+        return;
+      }
+      const dy = was.get(key) - n.getBoundingClientRect().top;
+      if (dy) n.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 300, delay: gone.length ? 150 : 0, easing: ease, fill: 'backwards' });
+    });
+  }
+
   function paintNotes() {
     const shown = visibleNotes();
     $('notifBtn').disabled = !shown.length;
-    const sig = user ? 'u|' + shown.map((r) => (r.official || r.notice ? keyOf(r) : stateOf(r))).join('|') + '|' + JSON.stringify(notices) : '';
-    if (sig !== notesSig) {
-      notesSig = sig;
-      noteList.replaceChildren(...shown.map(noteCard));
-    }
     paintStack();
+    const sig = user ? 'u|' + shown.map((r) => (r.official || r.notice ? keyOf(r) : stateOf(r))).join('|') + '|' + JSON.stringify(notices) : '';
+    if (sig !== notesSig && !askLayer.classList.contains('open')) {
+      notesSig = sig;
+      renderNotes(shown);
+    }
     const waiting = [...requests, sample].some((r) => r && !r.invite && statusOf(r) === 'pending');
     if (waiting && !tick) tick = setInterval(countDown, 1000);
     if (!waiting && tick) {
