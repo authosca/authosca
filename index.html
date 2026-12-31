@@ -39,6 +39,166 @@
         document.documentElement.classList.add('splash-on');
     } catch (e) {}
   </script>
+<script>
+window.AuthoscaMap = (() => {
+  const ZOOM = 15, MIN = 1, MAX = 19;
+  const make = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
+  const metres = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111320;
+  const box = make('div', 'map');
+  const tiles = make('div', 'map-tiles');
+  const dots = make('div', 'map-dots');
+  const seeker = make('span', 'map-seek');
+  const credit = make('a', 'map-credit');
+  let z = ZOOM, at = null, layer = null, touched = false, spots = [];
+  const world = (p) => {
+    const rad = Math.max(-85, Math.min(85, p.lat)) * Math.PI / 180;
+    return { x: (p.lon + 180) / 360, y: (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 };
+  };
+  const offset = (p) => {
+    const a = world(at), b = world(p);
+    const dx = b.x - a.x;
+    return { x: (dx - Math.round(dx)) * 256, y: (b.y - a.y) * 256 };
+  };
+  function tile(url, left, top) {
+    const img = make('img');
+    let wait = 3000;
+    img.alt = '';
+    img.decoding = 'async';
+    img.draggable = false;
+    img.style.left = 'calc(50% + ' + left + 'px)';
+    img.style.top = 'calc(50% + ' + top + 'px)';
+    img.onerror = () => {
+      setTimeout(() => { if (img.isConnected || layer && layer.contains(img)) img.src = url; }, wait);
+      wait = Math.min(wait * 2, 30000);
+    };
+    img.src = url;
+    return img;
+  }
+  function build(level) {
+    const n = 2 ** level;
+    const centre = world(at);
+    const x = centre.x * n;
+    const y = centre.y * n;
+    const width = box.clientWidth;
+    const reach = (width || 440) / 512 * Math.SQRT2;
+    const next = make('div', 'map-layer');
+    next.level = level;
+    next.width = width;
+    for (let tx = Math.floor(x - reach); tx <= Math.floor(x + reach); tx++) {
+      for (let ty = Math.floor(y - reach); ty <= Math.floor(y + reach); ty++) {
+        if (ty < 0 || ty >= n) continue;
+        next.append(tile('https://tile.openstreetmap.org/' + level + '/' + ((tx % n) + n) % n + '/' + ty + '.png', Math.round((tx - x) * 256), Math.round((ty - y) * 256)));
+      }
+    }
+    return next;
+  }
+  function render(moved) {
+    if (!at) return;
+    const level = Math.round(z);
+    if (moved || !layer || layer.level !== level) {
+      const old = layer;
+      layer = build(level);
+      tiles.append(layer);
+      while (tiles.children.length > 2) tiles.firstChild.remove();
+      if (old) setTimeout(() => old.remove(), 400);
+    }
+    for (const l of tiles.children) l.style.transform = 'scale(' + 2 ** (z - l.level) + ')';
+    spots.forEach((p, i) => {
+      const o = offset(p);
+      dots.children[i].style.left = 'calc(50% + ' + o.x * 2 ** z + 'px)';
+      dots.children[i].style.top = 'calc(50% + ' + o.y * 2 ** z + 'px)';
+    });
+  }
+  const zoom = (to) => { touched = true; z = Math.max(MIN, Math.min(MAX, to)); render(); };
+  const fingers = new Map();
+  let spread = 0;
+  const distance = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  };
+  box.addEventListener('pointerdown', (e) => {
+    fingers.set(e.pointerId, e);
+    if (fingers.size === 2) spread = distance();
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, e);
+    if (fingers.size !== 2) return;
+    const now = distance();
+    if (spread && now) zoom(z + Math.log2(now / spread));
+    spread = now;
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => box.addEventListener(type, (e) => { fingers.delete(e.pointerId); spread = 0; }));
+  box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(z - e.deltaY / (e.ctrlKey ? 100 : 400)); }, { passive: false });
+  box.addEventListener('dblclick', () => zoom(z + 1));
+  box.addEventListener('keydown', (e) => {
+    if (e.key === '+' || e.key === '=') zoom(z + 1);
+    else if (e.key === '-') zoom(z - 1);
+  });
+  credit.textContent = '\u00a9 OpenStreetMap';
+  credit.href = 'https://www.openstreetmap.org/copyright';
+  credit.target = '_blank';
+  credit.rel = 'noopener noreferrer';
+  box.tabIndex = 0;
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Map of your devices. Zoom with plus and minus.');
+  seeker.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+  box.append(tiles, dots, seeker, credit);
+  const api = {
+    update(list, live) {
+      box.classList.toggle('seeking', !live);
+      if (!list.length) return;
+      const moved = !at || metres(at, list[0]) > 50;
+      if (moved) at = { lat: list[0].lat, lon: list[0].lon };
+      spots = list;
+      dots.replaceChildren(...list.map((p) => {
+        const dot = make('span', p.own ? 'map-dot' : 'map-dot other');
+        dot.setAttribute('role', 'img');
+        dot.setAttribute('aria-label', p.own ? 'This device' : 'Your ' + (p.kind || 'device'));
+        return dot;
+      }));
+      if (!touched) {
+        const half = (box.clientWidth || 440) / 2 - 24;
+        const far = Math.max(0, ...list.map((p) => { const o = offset(p); return Math.max(Math.abs(o.x), Math.abs(o.y)); }));
+        const fit = far ? Math.max(MIN, Math.min(ZOOM, Math.floor(Math.log2(half / far)))) : ZOOM;
+        if (fit !== z) z = fit;
+      }
+      box.classList.add('found');
+      render(moved);
+    },
+    mount(parent) {
+      parent.append(box);
+      render(!!layer && layer.width !== box.clientWidth);
+    },
+    ready() {
+      const pending = layer ? [...layer.children].filter((i) => !i.complete) : [];
+      return Promise.all(pending.map((i) => new Promise((done) => {
+        i.addEventListener('load', done, { once: true });
+        i.addEventListener('error', done, { once: true });
+      })));
+    },
+    reset() {
+      z = ZOOM;
+      at = layer = null;
+      touched = false;
+      spots = [];
+      tiles.replaceChildren();
+      dots.replaceChildren();
+      box.classList.remove('found');
+      box.classList.add('seeking');
+      box.remove();
+    },
+  };
+  try {
+    if (document.documentElement.classList.contains('splash-on')) {
+      const key = Object.keys(localStorage).find((k) => k.indexOf('authosca:track:') === 0);
+      const list = key && JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(list)) api.update(list.filter((p) => p && typeof p.lat === 'number' && typeof p.lon === 'number'), false);
+    }
+  } catch (e) {}
+  return api;
+})();
+</script>
 </head>
 <body class="booting">
 

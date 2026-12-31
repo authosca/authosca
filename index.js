@@ -2164,11 +2164,11 @@
     gate.append(el('h3', null, 'Turn on location'), el('p', 'ask-hint', "Authosca needs it to protect your account. Allow it for this site and switch on your device's location."));
     document.body.append(gate);
 
-    let uid = null, here = null, points = [], sent = null, timer = null, busy = false, wait = 3000, run = 0, changed = () => {};
+    let uid = null, here = null, points = [], sent = null, timer = null, busy = false, wait = 3000, run = 0, denied = false, misses = 0, first = Promise.resolve(), release = () => {}, changed = () => AuthoscaMap.update(api.list(), !!here);
     const lock = () => { if (!gate.open) gate.showModal(); };
     const unlock = () => { if (gate.open) gate.close(); };
     gate.addEventListener('cancel', (e) => e.preventDefault());
-    gate.addEventListener('close', () => { if (uid && !here && !gate.open) lock(); });
+    gate.addEventListener('close', () => { if (uid && denied && !gate.open) lock(); });
     const next = (ms) => { clearTimeout(timer); timer = setTimeout(check, ms); };
 
     async function send() {
@@ -2187,12 +2187,24 @@
     function check() {
       if (!uid || busy) return;
       if (document.hidden) return next(60000);
-      if (!navigator.geolocation) return lock();
+      if (!navigator.geolocation) { denied = true; release(); return lock(); }
       const at = run;
-      busy = true;
-      navigator.geolocation.getCurrentPosition(({ coords }) => {
-        if (at !== run) return;
+      const sharp = misses > 0;
+      let dog = null, done = false;
+      const settle = () => {
+        if (done || at !== run) return false;
+        done = true;
         busy = false;
+        clearTimeout(dog);
+        release();
+        return true;
+      };
+      busy = true;
+      dog = setTimeout(() => { if (settle()) { misses++; next(wait); } }, 25000);
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        if (!settle()) return;
+        misses = 0;
+        denied = false;
         wait = 3000;
         here = { lat: coords.latitude, lon: coords.longitude };
         unlock();
@@ -2200,16 +2212,17 @@
         send().catch(() => { sent = null; });
         next(60000);
       }, (err) => {
-        if (at !== run) return;
-        busy = false;
-        if (err.code !== 3 || !here) {
+        if (!settle()) return;
+        misses++;
+        if (err.code === 1) {
+          denied = true;
           here = null;
           lock();
           changed();
         }
         next(wait);
         wait = Math.min(wait * 2, 30000);
-      }, { timeout: 15000, maximumAge: 10000 });
+      }, { enableHighAccuracy: sharp, timeout: sharp ? 20000 : 8000, maximumAge: 60000 });
     }
 
     function stop() {
@@ -2218,6 +2231,10 @@
       uid = here = sent = null;
       points = [];
       busy = false;
+      denied = false;
+      misses = 0;
+      release();
+      AuthoscaMap.reset();
       unlock();
     }
 
@@ -2225,27 +2242,41 @@
       stop();
       uid = id;
       wait = 3000;
+      first = new Promise((resolve) => { release = resolve; });
       try { points = JSON.parse(localStorage.getItem('authosca:track:' + id)) || []; } catch (_) {}
       if (!Array.isArray(points)) points = [];
+      changed();
       const at = run;
       let state = null;
       try {
         const permission = await navigator.permissions.query({ name: 'geolocation' });
         state = permission.state;
-        permission.onchange = () => check();
+        permission.onchange = () => {
+          if (at !== run) return;
+          denied = permission.state === 'denied';
+          if (denied) { here = null; lock(); changed(); return; }
+          misses = 0;
+          unlock();
+          check();
+        };
       } catch (_) {}
       if (at !== run) return;
-      if (state !== 'granted') lock();
+      if (state === 'denied') {
+        denied = true;
+        lock();
+        release();
+        return;
+      }
       check();
     }
 
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 
-    return {
+    const api = {
       start,
       stop,
+      ready: () => first,
       check: () => { sent = null; check(); },
-      watch: (fn) => { changed = fn; },
       live: () => !!here,
       list: () => {
         const me = thisDevice().id;
@@ -2254,6 +2285,7 @@
         return own ? [{ ...own, id: me, own: true }, ...others] : others;
       },
     };
+    return api;
   })();
 
   function lastSeen(time) {
@@ -2808,7 +2840,6 @@
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
   const authcard = (() => {
     const KINDS = [['face', 'Face'], ['finger', 'Fingerprint']];
-    const ZOOM = 15;
     const list = $('cardList');
     const view = $('cardView');
     let rotation = null;
@@ -2872,145 +2903,10 @@
       paint();
     }
 
-    function zoomMap(box) {
-      const MIN = 1, MAX = 19;
-      let z = ZOOM, at = null, layer = null, touched = false, spots = [];
-      const tiles = el('div', 'map-tiles');
-      const dots = el('div', 'map-dots');
-      const world = (p) => {
-        const rad = Math.max(-85, Math.min(85, p.lat)) * Math.PI / 180;
-        return { x: (p.lon + 180) / 360, y: (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 };
-      };
-      const offset = (p) => {
-        const a = world(at), b = world(p);
-        const dx = b.x - a.x;
-        return { x: (dx - Math.round(dx)) * 256, y: (b.y - a.y) * 256 };
-      };
-
-      function tile(url, left, top) {
-        const img = el('img');
-        let wait = 3000;
-        img.alt = '';
-        img.decoding = 'async';
-        img.draggable = false;
-        img.style.left = 'calc(50% + ' + left + 'px)';
-        img.style.top = 'calc(50% + ' + top + 'px)';
-        img.onerror = () => {
-          setTimeout(() => { if (img.isConnected) img.src = url; }, wait);
-          wait = Math.min(wait * 2, 30000);
-        };
-        img.src = url;
-        return img;
-      }
-
-      function build(level) {
-        const n = 2 ** level;
-        const centre = world(at);
-        const x = centre.x * n;
-        const y = centre.y * n;
-        const reach = (box.clientWidth || 440) / 512 * Math.SQRT2;
-        const next = el('div', 'map-layer');
-        next.level = level;
-        for (let tx = Math.floor(x - reach); tx <= Math.floor(x + reach); tx++) {
-          for (let ty = Math.floor(y - reach); ty <= Math.floor(y + reach); ty++) {
-            if (ty < 0 || ty >= n) continue;
-            const url = 'https://tile.openstreetmap.org/' + level + '/' + ((tx % n) + n) % n + '/' + ty + '.png';
-            next.append(tile(url, Math.round((tx - x) * 256), Math.round((ty - y) * 256)));
-          }
-        }
-        return next;
-      }
-
-      function render(moved) {
-        if (!at) return;
-        const level = Math.round(z);
-        if (moved || !layer || layer.level !== level) {
-          const old = layer;
-          layer = build(level);
-          tiles.append(layer);
-          while (tiles.children.length > 2) tiles.firstChild.remove();
-          if (old) setTimeout(() => old.remove(), 400);
-        }
-        for (const l of tiles.children) l.style.transform = 'scale(' + 2 ** (z - l.level) + ')';
-        spots.forEach((p, i) => {
-          const o = offset(p);
-          dots.children[i].style.left = 'calc(50% + ' + o.x * 2 ** z + 'px)';
-          dots.children[i].style.top = 'calc(50% + ' + o.y * 2 ** z + 'px)';
-        });
-      }
-      const zoom = (to) => { touched = true; z = Math.max(MIN, Math.min(MAX, to)); render(); };
-
-      const fingers = new Map();
-      let spread = 0;
-      const distance = () => {
-        const [a, b] = [...fingers.values()];
-        return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      };
-      box.addEventListener('pointerdown', (e) => {
-        fingers.set(e.pointerId, e);
-        if (fingers.size === 2) spread = distance();
-      });
-      box.addEventListener('pointermove', (e) => {
-        if (!fingers.has(e.pointerId)) return;
-        fingers.set(e.pointerId, e);
-        if (fingers.size !== 2) return;
-        const now = distance();
-        if (spread && now) zoom(z + Math.log2(now / spread));
-        spread = now;
-      });
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => box.addEventListener(type, (e) => { fingers.delete(e.pointerId); spread = 0; }));
-      box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(z - e.deltaY / (e.ctrlKey ? 100 : 400)); }, { passive: false });
-      box.addEventListener('dblclick', () => zoom(z + 1));
-      box.addEventListener('keydown', (e) => {
-        if (e.key === '+' || e.key === '=') zoom(z + 1);
-        else if (e.key === '-') zoom(z - 1);
-      });
-
-      const credit = el('a', 'map-credit', '\u00a9 OpenStreetMap');
-      credit.href = 'https://www.openstreetmap.org/copyright';
-      credit.target = '_blank';
-      credit.rel = 'noopener noreferrer';
-      box.tabIndex = 0;
-      box.setAttribute('role', 'group');
-      box.setAttribute('aria-label', 'Map of your devices. Zoom with plus and minus.');
-      const seeker = el('span', 'map-seek');
-      box.append(tiles, dots, seeker, credit);
-      seeker.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
-
-      return (list) => {
-        if (!list.length) return;
-        const moved = !at || metres(at, list[0]) > 50;
-        if (moved) at = { lat: list[0].lat, lon: list[0].lon };
-        spots = list;
-        dots.replaceChildren(...list.map((p) => {
-          const dot = el('span', p.own ? 'map-dot' : 'map-dot other');
-          dot.setAttribute('role', 'img');
-          dot.setAttribute('aria-label', p.own ? 'This device' : 'Your ' + p.kind);
-          return dot;
-        }));
-        if (!touched) {
-          const half = (box.clientWidth || 440) / 2 - 24;
-          const far = Math.max(0, ...list.map((p) => { const o = offset(p); return Math.max(Math.abs(o.x), Math.abs(o.y)); }));
-          const fit = far ? Math.max(MIN, Math.min(ZOOM, Math.floor(Math.log2(half / far)))) : ZOOM;
-          if (fit !== z) z = fit;
-        }
-        box.classList.add('found');
-        render(moved);
-      };
-    }
-
     function locate() {
-      const viewAt = seq;
-      const box = el('div', 'map');
-      view.append(box);
-      const show = zoomMap(box);
-      const draw = () => {
-        if (viewAt !== seq) return;
-        show(place.list());
-        box.classList.toggle('seeking', !place.live());
-      };
-      place.watch(draw);
-      requestAnimationFrame(() => { draw(); place.check(); });
+      AuthoscaMap.mount(view);
+      AuthoscaMap.update(place.list(), place.live());
+      place.check();
     }
 
     async function assign(d, kind) {
@@ -3932,11 +3828,14 @@
         const avatarReady = render();
         window.scrollTo(0, 0);
         const uid = user.id;
+        place.start(uid);
         Promise.race([
-          Promise.all([
-            loadCard().catch(() => {}),
+          Promise.allSettled([
+            loadCard(),
             avatarReady,
-            document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : null,
+            loadDevices(),
+            Promise.race([place.ready(), wait(2500)]).then(() => AuthoscaMap.ready()),
+            document.fonts && document.fonts.ready,
             wait(MIN_SPLASH),
           ]),
           wait(MAX_SPLASH),
@@ -3946,8 +3845,6 @@
           setTimeout(() => { if (user && user.id === uid) { revealed = true; syncQr(); } }, 1000);
         });
         startPolling();
-        loadDevices().catch(() => {});
-        place.start(uid);
       }
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
