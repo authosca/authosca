@@ -2156,6 +2156,106 @@
     return { id: deviceId, kind };
   }
 
+  const metres = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180)) * 111320;
+
+  const place = (() => {
+    const gate = el('dialog', 'loc-gate');
+    gate.setAttribute('aria-label', 'Location required');
+    gate.append(el('h3', null, 'Turn on location'), el('p', 'ask-hint', "Authosca needs it to protect your account. Allow it for this site and switch on your device's location."));
+    document.body.append(gate);
+
+    let uid = null, here = null, points = [], sent = null, timer = null, busy = false, wait = 3000, run = 0, changed = () => {};
+    const lock = () => { if (!gate.open) gate.showModal(); };
+    const unlock = () => { if (gate.open) gate.close(); };
+    gate.addEventListener('cancel', (e) => e.preventDefault());
+    gate.addEventListener('close', () => { if (uid && !here && !gate.open) lock(); });
+    const next = (ms) => { clearTimeout(timer); timer = setTimeout(check, ms); };
+
+    async function send() {
+      const at = run;
+      const spot = { lat: here.lat, lon: here.lon, at: Date.now() };
+      if (sent && metres(sent, spot) < 50 && spot.at - sent.at < 60000) return;
+      sent = spot;
+      const { data, error } = await sb.functions.invoke('authosca-feed', { body: { view: 'location', device: thisDevice(), lat: spot.lat, lon: spot.lon } });
+      if (at !== run) return;
+      if (error || !data || !Array.isArray(data.points)) { sent = null; return; }
+      points = data.points;
+      try { localStorage.setItem('authosca:track:' + uid, JSON.stringify(points)); } catch (_) {}
+      changed();
+    }
+
+    function check() {
+      if (!uid || busy) return;
+      if (document.hidden) return next(60000);
+      if (!navigator.geolocation) return lock();
+      const at = run;
+      busy = true;
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        if (at !== run) return;
+        busy = false;
+        wait = 3000;
+        here = { lat: coords.latitude, lon: coords.longitude };
+        unlock();
+        changed();
+        send().catch(() => { sent = null; });
+        next(60000);
+      }, (err) => {
+        if (at !== run) return;
+        busy = false;
+        if (err.code !== 3 || !here) {
+          here = null;
+          lock();
+          changed();
+        }
+        next(wait);
+        wait = Math.min(wait * 2, 30000);
+      }, { timeout: 15000, maximumAge: 10000 });
+    }
+
+    function stop() {
+      run++;
+      clearTimeout(timer);
+      uid = here = sent = null;
+      points = [];
+      busy = false;
+      unlock();
+    }
+
+    async function start(id) {
+      stop();
+      uid = id;
+      wait = 3000;
+      try { points = JSON.parse(localStorage.getItem('authosca:track:' + id)) || []; } catch (_) {}
+      if (!Array.isArray(points)) points = [];
+      const at = run;
+      let state = null;
+      try {
+        const permission = await navigator.permissions.query({ name: 'geolocation' });
+        state = permission.state;
+        permission.onchange = () => check();
+      } catch (_) {}
+      if (at !== run) return;
+      if (state !== 'granted') lock();
+      check();
+    }
+
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+
+    return {
+      start,
+      stop,
+      check: () => { sent = null; check(); },
+      watch: (fn) => { changed = fn; },
+      live: () => !!here,
+      list: () => {
+        const me = thisDevice().id;
+        const own = here || points.find((p) => p.id === me);
+        const others = points.filter((p) => p.id !== me);
+        return own ? [{ ...own, id: me, own: true }, ...others] : others;
+      },
+    };
+  })();
+
   function lastSeen(time) {
     const date = new Date(time);
     if (isNaN(date)) return 'Unknown';
@@ -2773,9 +2873,19 @@
     }
 
     function zoomMap(box) {
-      const MIN = 3, MAX = 19;
-      let z = ZOOM, at = null, layer = null;
+      const MIN = 1, MAX = 19;
+      let z = ZOOM, at = null, layer = null, touched = false, spots = [];
       const tiles = el('div', 'map-tiles');
+      const dots = el('div', 'map-dots');
+      const world = (p) => {
+        const rad = Math.max(-85, Math.min(85, p.lat)) * Math.PI / 180;
+        return { x: (p.lon + 180) / 360, y: (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 };
+      };
+      const offset = (p) => {
+        const a = world(at), b = world(p);
+        const dx = b.x - a.x;
+        return { x: (dx - Math.round(dx)) * 256, y: (b.y - a.y) * 256 };
+      };
 
       function tile(url, left, top) {
         const img = el('img');
@@ -2795,9 +2905,9 @@
 
       function build(level) {
         const n = 2 ** level;
-        const x = (at.lon + 180) / 360 * n;
-        const rad = Math.max(-85, Math.min(85, at.lat)) * Math.PI / 180;
-        const y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n;
+        const centre = world(at);
+        const x = centre.x * n;
+        const y = centre.y * n;
         const reach = (box.clientWidth || 440) / 512 * Math.SQRT2;
         const next = el('div', 'map-layer');
         next.level = level;
@@ -2822,8 +2932,13 @@
           if (old) setTimeout(() => old.remove(), 400);
         }
         for (const l of tiles.children) l.style.transform = 'scale(' + 2 ** (z - l.level) + ')';
+        spots.forEach((p, i) => {
+          const o = offset(p);
+          dots.children[i].style.left = 'calc(50% + ' + o.x * 2 ** z + 'px)';
+          dots.children[i].style.top = 'calc(50% + ' + o.y * 2 ** z + 'px)';
+        });
       }
-      const zoom = (to) => { z = Math.max(MIN, Math.min(MAX, to)); render(); };
+      const zoom = (to) => { touched = true; z = Math.max(MIN, Math.min(MAX, to)); render(); };
 
       const fingers = new Map();
       let spread = 0;
@@ -2857,53 +2972,45 @@
       credit.rel = 'noopener noreferrer';
       box.tabIndex = 0;
       box.setAttribute('role', 'group');
-      box.setAttribute('aria-label', 'Map of this device. Zoom with plus and minus.');
+      box.setAttribute('aria-label', 'Map of your devices. Zoom with plus and minus.');
       const seeker = el('span', 'map-seek');
-      box.append(tiles, el('span', 'map-dot'), seeker, credit);
+      box.append(tiles, dots, seeker, credit);
       seeker.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
 
-      return (next) => {
-        at = next;
+      return (list) => {
+        if (!list.length) return;
+        const moved = !at || metres(at, list[0]) > 50;
+        if (moved) at = { lat: list[0].lat, lon: list[0].lon };
+        spots = list;
+        dots.replaceChildren(...list.map((p) => {
+          const dot = el('span', p.own ? 'map-dot' : 'map-dot other');
+          dot.setAttribute('role', 'img');
+          dot.setAttribute('aria-label', p.own ? 'This device' : 'Your ' + p.kind);
+          return dot;
+        }));
+        if (!touched) {
+          const half = (box.clientWidth || 440) / 2 - 24;
+          const far = Math.max(0, ...list.map((p) => { const o = offset(p); return Math.max(Math.abs(o.x), Math.abs(o.y)); }));
+          const fit = far ? Math.max(MIN, Math.min(ZOOM, Math.floor(Math.log2(half / far)))) : ZOOM;
+          if (fit !== z) z = fit;
+        }
         box.classList.add('found');
-        render(true);
+        render(moved);
       };
     }
 
     function locate() {
-      const view_at = seq;
-      const key = 'authosca:track:' + user.id;
+      const viewAt = seq;
       const box = el('div', 'map');
       view.append(box);
       const show = zoomMap(box);
-      let last = null;
-      let wait = 3000;
-      try { last = JSON.parse(localStorage.getItem(key)); } catch (_) {}
-      if (last && Number.isFinite(last.lat) && Number.isFinite(last.lon)) show(last);
-      else last = null;
-
-      const alive = () => view_at === seq && openName === 'authcard';
-      const retry = () => {
-        if (!alive()) return;
-        box.classList.add('seeking');
-        setTimeout(seek, wait);
-        wait = Math.min(wait * 2, 30000);
+      const draw = () => {
+        if (viewAt !== seq) return;
+        show(place.list());
+        box.classList.toggle('seeking', !place.live());
       };
-      function seek() {
-        if (!alive()) return;
-        box.classList.add('seeking');
-        if (!navigator.geolocation) return;
-        navigator.geolocation.getCurrentPosition(({ coords }) => {
-          if (!alive()) return;
-          box.classList.remove('seeking');
-          const now = { lat: coords.latitude, lon: coords.longitude };
-          const moved = !last || Math.hypot(now.lat - last.lat, (now.lon - last.lon) * Math.cos(now.lat * Math.PI / 180)) * 111320 > 50;
-          if (!moved) return;
-          last = now;
-          show(now);
-          try { localStorage.setItem(key, JSON.stringify(now)); } catch (_) {}
-        }, retry, { timeout: 15000, maximumAge: 0 });
-      }
-      requestAnimationFrame(seek);
+      place.watch(draw);
+      requestAnimationFrame(() => { draw(); place.check(); });
     }
 
     async function assign(d, kind) {
@@ -2971,7 +3078,7 @@
           return b;
         })));
       } else if (page === 'tracking') {
-        head('Tracking', 'Where this device is now. Saved only on this device.');
+        head('Tracking', 'Where your devices were last seen.');
         locate();
       } else recognizer(delegates);
     }
@@ -3840,6 +3947,7 @@
         });
         startPolling();
         loadDevices().catch(() => {});
+        place.start(uid);
       }
       body.classList.add('signed-in');
       if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
@@ -3850,6 +3958,7 @@
       account = null;
       prints.reset();
       stopPolling();
+      place.stop();
       resetActivity();
       hideSplash();
       body.classList.remove('signed-in');

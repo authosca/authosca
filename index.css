@@ -631,7 +631,10 @@ div.row { cursor: default; }
 .map-seek { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; translate: -50% -50%; display: none; place-items: center; border-radius: 50%; background: var(--surface); color: var(--muted); pointer-events: none; }
 .map-seek svg { width: 28px; height: 28px; animation: seek 1.8s linear infinite; }
 .map:not(.found) .map-seek, .map.seeking .map-seek { display: grid; }
-.map:not(.found) .map-dot, .map:not(.found) .map-credit, .map.seeking .map-dot { display: none; }
+.map:not(.found) .map-credit, .map.seeking .map-dot:not(.other) { display: none; }
+.map-dot.other { background: #6b7280; box-shadow: none; }
+.loc-gate { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 32px; border: 0; background: var(--surface); color: inherit; text-align: center; }
+.loc-gate[open] { display: grid; align-content: center; justify-items: center; gap: 8px; }
 @keyframes seek { 0% { translate: 5px 0; } 25% { translate: 0 5px; } 50% { translate: -5px 0; } 75% { translate: 0 -5px; } 100% { translate: 5px 0; } }
 @media (prefers-reduced-motion: reduce) { .map-seek svg { animation: none; } }
 .map-credit { position: absolute; right: 14px; bottom: 10px; padding: 2px 8px; border-radius: 999px; background: var(--surface); font-size: 0.6875rem; color: var(--muted); }
