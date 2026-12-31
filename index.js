@@ -2772,49 +2772,138 @@
       paint();
     }
 
-    function draw(box, lat, lon) {
-      const n = 2 ** ZOOM;
-      const x = (lon + 180) / 360 * n;
-      const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
-      const y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n;
-      const reach = (box.clientWidth || 440) / 512;
+    function zoomMap(box) {
+      const MIN = 3, MAX = 19;
+      let z = ZOOM, at = null, layer = null;
       const tiles = el('div', 'map-tiles');
-      for (let tx = Math.floor(x - reach); tx <= Math.floor(x + reach); tx++) {
-        for (let ty = Math.floor(y - reach); ty <= Math.floor(y + reach); ty++) {
-          if (ty < 0 || ty >= n) continue;
-          const img = el('img');
-          img.alt = '';
-          img.decoding = 'async';
-          img.style.left = 'calc(50% + ' + Math.round((tx - x) * 256) + 'px)';
-          img.style.top = 'calc(50% + ' + Math.round((ty - y) * 256) + 'px)';
-          img.src = 'https://tile.openstreetmap.org/' + ZOOM + '/' + ((tx % n) + n) % n + '/' + ty + '.png';
-          tiles.append(img);
-        }
+
+      function tile(url, left, top) {
+        const img = el('img');
+        let wait = 3000;
+        img.alt = '';
+        img.decoding = 'async';
+        img.draggable = false;
+        img.style.left = 'calc(50% + ' + left + 'px)';
+        img.style.top = 'calc(50% + ' + top + 'px)';
+        img.onerror = () => {
+          setTimeout(() => { if (img.isConnected) img.src = url; }, wait);
+          wait = Math.min(wait * 2, 30000);
+        };
+        img.src = url;
+        return img;
       }
+
+      function build(level) {
+        const n = 2 ** level;
+        const x = (at.lon + 180) / 360 * n;
+        const rad = Math.max(-85, Math.min(85, at.lat)) * Math.PI / 180;
+        const y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n;
+        const reach = (box.clientWidth || 440) / 512 * Math.SQRT2;
+        const next = el('div', 'map-layer');
+        next.level = level;
+        for (let tx = Math.floor(x - reach); tx <= Math.floor(x + reach); tx++) {
+          for (let ty = Math.floor(y - reach); ty <= Math.floor(y + reach); ty++) {
+            if (ty < 0 || ty >= n) continue;
+            const url = 'https://tile.openstreetmap.org/' + level + '/' + ((tx % n) + n) % n + '/' + ty + '.png';
+            next.append(tile(url, Math.round((tx - x) * 256), Math.round((ty - y) * 256)));
+          }
+        }
+        return next;
+      }
+
+      function render(moved) {
+        if (!at) return;
+        const level = Math.round(z);
+        if (moved || !layer || layer.level !== level) {
+          const old = layer;
+          layer = build(level);
+          tiles.append(layer);
+          while (tiles.children.length > 2) tiles.firstChild.remove();
+          if (old) setTimeout(() => old.remove(), 400);
+        }
+        for (const l of tiles.children) l.style.transform = 'scale(' + 2 ** (z - l.level) + ')';
+      }
+      const zoom = (to) => { z = Math.max(MIN, Math.min(MAX, to)); render(); };
+
+      const fingers = new Map();
+      let spread = 0;
+      const distance = () => {
+        const [a, b] = [...fingers.values()];
+        return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      };
+      box.addEventListener('pointerdown', (e) => {
+        fingers.set(e.pointerId, e);
+        if (fingers.size === 2) spread = distance();
+      });
+      box.addEventListener('pointermove', (e) => {
+        if (!fingers.has(e.pointerId)) return;
+        fingers.set(e.pointerId, e);
+        if (fingers.size !== 2) return;
+        const now = distance();
+        if (spread && now) zoom(z + Math.log2(now / spread));
+        spread = now;
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => box.addEventListener(type, (e) => { fingers.delete(e.pointerId); spread = 0; }));
+      box.addEventListener('wheel', (e) => { e.preventDefault(); zoom(z - e.deltaY / (e.ctrlKey ? 100 : 400)); }, { passive: false });
+      box.addEventListener('dblclick', () => zoom(z + 1));
+      box.addEventListener('keydown', (e) => {
+        if (e.key === '+' || e.key === '=') zoom(z + 1);
+        else if (e.key === '-') zoom(z - 1);
+      });
+
       const credit = el('a', 'map-credit', '\u00a9 OpenStreetMap');
       credit.href = 'https://www.openstreetmap.org/copyright';
       credit.target = '_blank';
       credit.rel = 'noopener noreferrer';
-      box.append(tiles, el('span', 'map-dot'), credit);
+      box.tabIndex = 0;
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', 'Map of this device. Zoom with plus and minus.');
+      const seeker = el('span', 'map-seek');
+      box.append(tiles, el('span', 'map-dot'), seeker, credit);
+      seeker.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+
+      return (next) => {
+        at = next;
+        box.classList.add('found');
+        render(true);
+      };
     }
 
     function locate() {
-      const at = seq;
+      const view_at = seq;
+      const key = 'authosca:track:' + user.id;
       const box = el('div', 'map');
-      const msg = el('p', 'set-msg', 'Finding this device\u2026');
-      msg.setAttribute('role', 'status');
-      view.append(box, msg);
-      const failed = (text) => {
-        if (at !== seq) return;
-        msg.textContent = text;
-        action('Try again', () => paint(true));
+      view.append(box);
+      const show = zoomMap(box);
+      let last = null;
+      let wait = 3000;
+      try { last = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+      if (last && Number.isFinite(last.lat) && Number.isFinite(last.lon)) show(last);
+      else last = null;
+
+      const alive = () => view_at === seq && openName === 'authcard';
+      const retry = () => {
+        if (!alive()) return;
+        box.classList.add('seeking');
+        setTimeout(seek, wait);
+        wait = Math.min(wait * 2, 30000);
       };
-      if (!navigator.geolocation) return failed("This browser can't share its location.");
-      navigator.geolocation.getCurrentPosition(({ coords }) => {
-        if (at !== seq) return;
-        draw(box, coords.latitude, coords.longitude);
-        msg.textContent = 'This device, within about ' + Math.round(coords.accuracy) + ' m.';
-      }, (err) => failed(err.code === 1 ? 'Allow location access to see this device.' : "Couldn't find this device."), { timeout: 15000, maximumAge: 60000 });
+      function seek() {
+        if (!alive()) return;
+        box.classList.add('seeking');
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(({ coords }) => {
+          if (!alive()) return;
+          box.classList.remove('seeking');
+          const now = { lat: coords.latitude, lon: coords.longitude };
+          const moved = !last || Math.hypot(now.lat - last.lat, (now.lon - last.lon) * Math.cos(now.lat * Math.PI / 180)) * 111320 > 50;
+          if (!moved) return;
+          last = now;
+          show(now);
+          try { localStorage.setItem(key, JSON.stringify(now)); } catch (_) {}
+        }, retry, { timeout: 15000, maximumAge: 0 });
+      }
+      requestAnimationFrame(seek);
     }
 
     async function assign(d, kind) {
@@ -2844,7 +2933,7 @@
       }
       if (!delegates.length) {
         head(title, 'You need at least one delegate who accepted your request.');
-        return action('Open Delegation', () => openSheet('delegation'));
+        return action('Delegations', () => openSheet('delegation'));
       }
       const d = delegates.find((x) => x.id === who);
       if (d) {
@@ -2882,7 +2971,7 @@
           return b;
         })));
       } else if (page === 'tracking') {
-        head('Tracking', 'Where this device is now. Your location is not saved.');
+        head('Tracking', 'Where this device is now. Saved only on this device.');
         locate();
       } else recognizer(delegates);
     }
@@ -3594,6 +3683,15 @@
     await Promise.all([loadActivity(), loadProfile()]);
   }
 
+  async function refreshCode() {
+    if (!user || !cardId) return;
+    const uid = user.id;
+    const d = await call('card');
+    if (!user || user.id !== uid || d.error || d.card_id === cardId) return;
+    cardId = d.card_id;
+    showQr(cardId);
+  }
+
   function setActive(on) {
     cardActive = on;
     toggle.setAttribute('aria-checked', String(on));
@@ -3618,7 +3716,10 @@
   function startPolling() {
     stopPolling();
     askLive = sb.channel('asks:' + Date.now())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, () => loadActivity())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'signin_requests' }, (change) => {
+        loadActivity();
+        if (change.new && change.new.status === 'approved') refreshCode();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delegation_pings' }, () => loadActivity())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'account_activity' }, () => loadLog())
       .subscribe();
@@ -3639,6 +3740,7 @@
   document.addEventListener('visibilitychange', () => {
     armClose();
     if (!document.hidden && user) {
+      refreshCode();
       loadActivity();
       loadDevices().catch(() => {});
     }

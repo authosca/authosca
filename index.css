@@ -623,9 +623,17 @@ div.row { cursor: default; }
 #cardView .set-msg { text-align: center; }
 .map { position: relative; aspect-ratio: 1; overflow: hidden; contain: content; border-radius: 34px; background: var(--surface); }
 .map-tiles { position: absolute; inset: 0; }
+.map-layer { position: absolute; inset: 0; }
 .map-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; }
 :root[data-theme="dark"] .map-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
 .map-dot { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; translate: -50% -50%; border: 3px solid #fff; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.22); }
+.map { touch-action: none; user-select: none; }
+.map-seek { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; translate: -50% -50%; display: none; place-items: center; border-radius: 50%; background: var(--surface); color: var(--muted); pointer-events: none; }
+.map-seek svg { width: 28px; height: 28px; animation: seek 1.8s linear infinite; }
+.map:not(.found) .map-seek, .map.seeking .map-seek { display: grid; }
+.map:not(.found) .map-dot, .map:not(.found) .map-credit, .map.seeking .map-dot { display: none; }
+@keyframes seek { 0% { translate: 5px 0; } 25% { translate: 0 5px; } 50% { translate: -5px 0; } 75% { translate: 0 -5px; } 100% { translate: 5px 0; } }
+@media (prefers-reduced-motion: reduce) { .map-seek svg { animation: none; } }
 .map-credit { position: absolute; right: 14px; bottom: 10px; padding: 2px 8px; border-radius: 999px; background: var(--surface); font-size: 0.6875rem; color: var(--muted); }
 .pz .chips { justify-content: center; }
 .pz .pz-dot { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, linear-gradient(135deg, #fff 50%, #101211 50%)); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
