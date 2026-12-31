@@ -2487,7 +2487,9 @@
     :is(#providersSheet,#providerSheet) .pv{flex:1;width:100%;max-width:440px;margin-inline:auto;padding-top:8px}
     .pv .pd-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}
     .pv .pd-head .pv-logo{width:76px;height:76px;border-radius:18px;font-size:1.75rem}
-    .pv .pd-head .pv-logo img{width:100%;height:100%;object-fit:cover}
+    .pv .pv-logo{flex:none;display:grid;place-items:center;width:32px;height:32px;overflow:hidden;border-radius:9px;background:var(--raise);font:500 1rem var(--serif)}
+    .pv .pv-logo img{width:100%;height:100%;object-fit:cover}
+    .pv .pv-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .pv .pd-head div{min-width:0;overflow-wrap:anywhere}
     .pv h3{margin:0;font:500 1.7rem/1.2 var(--serif);color:var(--white)}
     .pv .pd-head p{margin:0;font-size:.8125rem;line-height:1.45}
@@ -2531,7 +2533,6 @@
       const img = el('img');
       img.src = a.app_icon;
       img.alt = '';
-      img.width = img.height = 28;
       img.onload = () => n.replaceChildren(img);
     }
     return n;

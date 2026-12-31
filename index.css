@@ -407,7 +407,7 @@ html.splash-on .app .hop { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app { transition: none; } .gs.entering { animation: none; } }
 
 #editSheet, #notifSheet, #devicesSheet, #activitySheet, #providersSheet, #providerSheet, .sheet.page { background: var(--bg); }
-:is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #personalizeSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
+:is(#editSheet, #devicesSheet, #activitySheet, #delegationSheet, #personalizeSheet, #providersSheet) :is(.grp, .io-btn, .in, .chip:not([aria-pressed="true"])) { background-color: var(--surface); }
 #notifSheet { outline: none; }
 #notifSheet .sheet-hd { justify-content: center; padding-inline: 16px; text-align: center; }
 .notes { gap: 12px; padding: 4px 0; }
