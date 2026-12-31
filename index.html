@@ -191,8 +191,8 @@ window.AuthoscaMap = (() => {
   };
   try {
     if (document.documentElement.classList.contains('splash-on')) {
-      const key = Object.keys(localStorage).find((k) => k.indexOf('authosca:track:') === 0);
-      const list = key && JSON.parse(localStorage.getItem(key));
+      const auth = JSON.parse(localStorage.getItem('sb-nxmrdvivltobtdfanojc-auth-token'));
+      const list = auth && auth.user && JSON.parse(localStorage.getItem('authosca:track:' + auth.user.id));
       if (Array.isArray(list)) api.update(list.filter((p) => p && typeof p.lat === 'number' && typeof p.lon === 'number'), false);
     }
   } catch (e) {}

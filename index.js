@@ -2214,7 +2214,7 @@
       }, (err) => {
         if (!settle()) return;
         misses++;
-        if (err.code === 1) {
+        if (err.code === 1 || (err.code === 2 && misses > 1)) {
           denied = true;
           here = null;
           lock();
@@ -2228,13 +2228,13 @@
     function stop() {
       run++;
       clearTimeout(timer);
+      if (uid) AuthoscaMap.reset();
       uid = here = sent = null;
       points = [];
       busy = false;
       denied = false;
       misses = 0;
       release();
-      AuthoscaMap.reset();
       unlock();
     }
 
