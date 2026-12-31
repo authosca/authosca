@@ -620,6 +620,13 @@ div.row { cursor: default; }
 :root[data-size="small"] { font-size: 93.75%; }
 :root[data-size="large"] { font-size: 109.375%; }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: 0.01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01s !important; transition-delay: 0s !important; }
+#cardView .set-msg { text-align: center; }
+.map { position: relative; aspect-ratio: 1; overflow: hidden; contain: content; border-radius: 34px; background: var(--surface); }
+.map-tiles { position: absolute; inset: 0; }
+.map-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; }
+:root[data-theme="dark"] .map-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+.map-dot { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; translate: -50% -50%; border: 3px solid #fff; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 8px rgba(37, 99, 235, 0.22); }
+.map-credit { position: absolute; right: 14px; bottom: 10px; padding: 2px 8px; border-radius: 999px; background: var(--surface); font-size: 0.6875rem; color: var(--muted); }
 .pz .chips { justify-content: center; }
 .pz .pz-dot { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--accent, linear-gradient(135deg, #fff 50%, #101211 50%)); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .pz .pz-dot[aria-pressed="true"] { outline: 2px solid var(--strong); outline-offset: 2px; }

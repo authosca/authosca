@@ -1301,6 +1301,15 @@
       open,
       allowed,
       approve,
+      has: (kind) => !!(saved && saved[kind]),
+      known: () => !!saved,
+      secured: () => !!(twoStep.finger || twoStep.face),
+      confirm: async (kind) => {
+        if (finish) return false;
+        delete viewing[kind];
+        const d = await check('view', kind);
+        return !!d && d.needs.includes(kind);
+      },
       gate: async () => {
         if (!saved) await refresh();
         const kind = ['finger', 'face'].find((k) => twoStep[k]);
@@ -2442,7 +2451,8 @@
     if (!user || goingBack || name === openName) return;
     showSheet(name);
     pushSheet({ sheet: name });
-    if (name === 'profile' || name === 'notif' || name === 'delegation') loadActivity();
+    if (name === 'profile' || name === 'notif' || name === 'delegation' || name === 'authcard') loadActivity();
+    if (name === 'authcard') authcard.load();
     if (name === 'devices') loadDevices();
     if (name === 'activity') loadLog();
     if (!profile) {
@@ -2696,6 +2706,223 @@
   };
 })();
   $('setAuthcard').addEventListener('click', () => openSheet('authcard'));
+  const authcard = (() => {
+    const KINDS = [['face', 'Face'], ['finger', 'Fingerprint']];
+    const ZOOM = 15;
+    const list = $('cardList');
+    const view = $('cardView');
+    let rotation = null;
+    let page = null;
+    let who = null;
+    let sig = '';
+    let seq = 0;
+    let busy = false;
+
+    const row = (cls, text, value, run) => {
+      const b = el('button', cls);
+      b.type = 'button';
+      b.append(el('span', null, text));
+      if (value) b.append(el('span', 'row-val', value));
+      b.addEventListener('click', run);
+      return b;
+    };
+    const group = (rows) => {
+      const box = el('div', 'grp');
+      box.append(...rows);
+      return box;
+    };
+    const head = (title, hint) => view.append(el('h3', null, title), el('p', 'ask-hint', hint));
+    const action = (text, run) => {
+      const b = el('button', 'btn btn-primary', text);
+      b.type = 'button';
+      b.addEventListener('click', run);
+      view.append(b);
+    };
+
+    function paintValue() {
+      $('rotationBtn').disabled = rotation === null;
+      $('rotationVal').textContent = rotation === null ? '' : rotation ? 'On' : 'Off';
+    }
+
+    async function load() {
+      if (!sb || !user) return;
+      const uid = user.id;
+      const { data, error } = await sb.rpc('card_rotation');
+      if (error || !user || user.id !== uid) return;
+      rotation = data;
+      paintValue();
+      paint();
+    }
+
+    async function rotate(on) {
+      if (busy || !user || rotation === null || on === rotation) return;
+      const uid = user.id;
+      busy = true;
+      rotation = on;
+      paintValue();
+      paint();
+      const { error } = await sb.rpc('card_rotation', { p_on: on });
+      busy = false;
+      if (!user || user.id !== uid) return;
+      if (error) {
+        rotation = !on;
+        toast("Couldn't save. Try again.");
+      }
+      paintValue();
+      paint();
+    }
+
+    function draw(box, lat, lon) {
+      const n = 2 ** ZOOM;
+      const x = (lon + 180) / 360 * n;
+      const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+      const y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n;
+      const reach = (box.clientWidth || 440) / 512;
+      const tiles = el('div', 'map-tiles');
+      for (let tx = Math.floor(x - reach); tx <= Math.floor(x + reach); tx++) {
+        for (let ty = Math.floor(y - reach); ty <= Math.floor(y + reach); ty++) {
+          if (ty < 0 || ty >= n) continue;
+          const img = el('img');
+          img.alt = '';
+          img.decoding = 'async';
+          img.style.left = 'calc(50% + ' + Math.round((tx - x) * 256) + 'px)';
+          img.style.top = 'calc(50% + ' + Math.round((ty - y) * 256) + 'px)';
+          img.src = 'https://tile.openstreetmap.org/' + ZOOM + '/' + ((tx % n) + n) % n + '/' + ty + '.png';
+          tiles.append(img);
+        }
+      }
+      const credit = el('a', 'map-credit', '\u00a9 OpenStreetMap');
+      credit.href = 'https://www.openstreetmap.org/copyright';
+      credit.target = '_blank';
+      credit.rel = 'noopener noreferrer';
+      box.append(tiles, el('span', 'map-dot'), credit);
+    }
+
+    function locate() {
+      const at = seq;
+      const box = el('div', 'map');
+      const msg = el('p', 'set-msg', 'Finding this device\u2026');
+      msg.setAttribute('role', 'status');
+      view.append(box, msg);
+      const failed = (text) => {
+        if (at !== seq) return;
+        msg.textContent = text;
+        action('Try again', () => paint(true));
+      };
+      if (!navigator.geolocation) return failed("This browser can't share its location.");
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        if (at !== seq) return;
+        draw(box, coords.latitude, coords.longitude);
+        msg.textContent = 'This device, within about ' + Math.round(coords.accuracy) + ' m.';
+      }, (err) => failed(err.code === 1 ? 'Allow location access to see this device.' : "Couldn't find this device."), { timeout: 15000, maximumAge: 60000 });
+    }
+
+    async function assign(d, kind) {
+      if (busy) return;
+      const on = d.recognizer[kind] === undefined;
+      if (d.recognizer[kind] && !window.confirm('Remove this recognizer?')) return;
+      busy = true;
+      paint();
+      try {
+        if (await prints.gate()) {
+          const { data, error } = await sb.rpc('recognizer_assign', { p_delegation: d.id, p_kind: kind, p_on: on });
+          if (error || data) toast(error ? error.message : data);
+          await loadActivity();
+        }
+      } finally {
+        busy = false;
+        paint();
+      }
+    }
+
+    function recognizer(delegates) {
+      const title = 'Recognizer';
+      if (!prints.known()) return head(title, 'Loading\u2026');
+      if (!prints.secured()) {
+        head(title, 'Switch on 2SIV in Identity to assign a recognizer.');
+        return action('Open Identity', () => openSheet('identity'));
+      }
+      if (!delegates.length) {
+        head(title, 'You need at least one delegate who accepted your request.');
+        return action('Open Delegation', () => openSheet('delegation'));
+      }
+      const d = delegates.find((x) => x.id === who);
+      if (d) {
+        head(title, d.email + ' accepts on their own account with their own face or fingerprint. Tap again to remove.');
+        view.append(group(KINDS.map(([kind, name]) => {
+          const state = d.recognizer[kind];
+          const b = row('row opt', name, state === undefined ? 'Ask' : state ? 'Assigned' : 'Requested', () => assign(d, kind));
+          b.disabled = busy;
+          return b;
+        })));
+        return;
+      }
+      head(title, 'Choose a delegate who can be recognized for your Authcard.');
+      view.append(group(delegates.map((x) => {
+        const done = KINDS.filter(([kind]) => x.recognizer[kind]).map(([, name]) => name);
+        const value = done.join(', ') || (Object.keys(x.recognizer).length ? 'Requested' : 'None');
+        return row('row', x.email, value, () => open('recognizer', x.id));
+      })));
+    }
+
+    function paint(force) {
+      if (!page) return;
+      const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
+      const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates]]);
+      if (!force && next === sig) return;
+      sig = next;
+      seq++;
+      view.replaceChildren();
+      if (page === 'rotation') {
+        head('Rotation', 'The Authport rewrites your QR code after every use. Recommended for physical cards, not for digital ones.');
+        view.append(group([['On', true], ['Off', false]].map(([text, on]) => {
+          const b = row('row opt', text, '', () => rotate(on));
+          b.setAttribute('aria-pressed', String(rotation === on));
+          b.disabled = rotation === null;
+          return b;
+        })));
+      } else if (page === 'tracking') {
+        head('Tracking', 'Where this device is now. Your location is not saved.');
+        locate();
+      } else recognizer(delegates);
+    }
+
+    function show(state) {
+      page = (state && state.card) || null;
+      who = (state && state.who) || null;
+      list.hidden = !!page;
+      view.hidden = !page;
+      seq++;
+      sig = '';
+      view.replaceChildren();
+      $('authcardSheet').querySelector('.sheet-body').scrollTop = 0;
+      paint();
+    }
+
+    function open(card, id) {
+      history.pushState({ ...history.state, card, who: id }, '');
+      show(history.state);
+    }
+
+    $('rotationBtn').addEventListener('click', () => open('rotation'));
+    $('trackingBtn').addEventListener('click', () => open('tracking'));
+    $('recognizerBtn').addEventListener('click', () => {
+      open('recognizer');
+      prints.refresh().then(() => paint());
+    });
+    window.addEventListener('popstate', () => show(history.state));
+
+    return {
+      load,
+      paint: () => paint(),
+      reset: () => {
+        rotation = null;
+        busy = false;
+        paintValue();
+        show(null);
+      },
+    };
+  })();
   $('setShowcase').addEventListener('click', () => {
     sample = { id: SHOWCASE, demo: true, app_name: 'Example', status: 'pending', scopes: ['name', 'email', 'avatar'], created_at: new Date().toISOString() };
     deadlines.set(SHOWCASE, Date.now() + 60000);
@@ -2747,6 +2974,7 @@
   let frontSince = 0;
   const deadlines = new Map();
   const answering = new Set();
+  const later = new Set();
   const failures = new Map();
   let requests = [];
   let notices = [];
@@ -2761,7 +2989,7 @@
   let notesSig = null;
   let tick = null;
   let activitySeq = 0;
-  const noDelegation = () => ({ delegates: [], from: [], requests: [] });
+  const noDelegation = () => ({ delegates: [], from: [], requests: [], recognize: [] });
   let deleg = noDelegation();
   let delSig = null;
   const rpc = async (name, args) => {
@@ -2783,6 +3011,7 @@
 
   function noteText(r, when = '') {
     if (r.official || r.notice) return r.text;
+    if (r.rec) return r.email + ' wants you as their ' + (r.rec.kind === 'face' ? 'face' : 'fingerprint') + ' recognizer. Accepting checks it is really you.';
     if (r.invite) return r.email + ' wants you to grant or deny app requests for them.';
     const status = statusOf(r);
     const whose = r.for ? 'For ' + r.for + '. ' : '';
@@ -2933,7 +3162,7 @@
   function fillNote(card, r) {
     const from = r.for ? r : details[r.id] || {};
     const side = r.official || r.notice ? r.kind || 'Announcement'
-      : r.invite ? 'Delegation'
+      : r.invite ? (r.rec ? 'Recognizer' : 'Delegation')
       : [from.ip ? 'IP ' + from.ip : 'IP unknown', (from.location || '').split(',')[0]].filter(Boolean).join(', ');
     const head = noteHead(r);
     head.appendChild(removeButton(r));
@@ -2950,12 +3179,14 @@
       b.type = 'button';
       b.disabled = answering.has(r.id);
       b.addEventListener('click', () => {
-        if (frontId === r.id && Date.now() - frontSince > 600) answerDelegation(r.id, accept);
+        if (frontId !== r.id || Date.now() - frontSince <= 600) return;
+        if (r.rec) answerRecognizer(r, accept);
+        else answerDelegation(r.id, accept);
       });
       actions.appendChild(b);
     });
     row.append(actions);
-    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer('Delegation request', stamp(r.created_at)));
+    node.replaceChildren(noteHead(r), el('p', 'note-text', noteText(r)), row, ...footer(r.rec ? 'Recognizer request' : 'Delegation request', stamp(r.created_at)));
     if (failures.has(r.id)) {
       const msg = el('p', 'set-msg err', failures.get(r.id));
       msg.setAttribute('role', 'alert');
@@ -2994,7 +3225,7 @@
   }
 
   function paintStack() {
-    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending') : [];
+    const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending' && !later.has(r.id)) : [];
     const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
     prints.keep(pending.map((r) => r.id));
     const waiting = [...pending, ...news];
@@ -3153,8 +3384,11 @@
     if (!user || user.id !== uid || seq !== activitySeq || d.error) return;
     if (!g.error) deleg = g;
     const invites = deleg.from.filter((f) => !f.accepted).map((f) => ({ id: f.id, invite: true, app_name: 'Delegation', email: f.email, status: 'pending', created_at: f.created_at }));
-    requests = [...(d.activity || []), ...deleg.requests, ...invites];
+    const asks = (deleg.recognize || []).map((a) => ({ id: ['rec', a.id, a.kind, a.created_at].join(':'), invite: true, rec: a, app_name: 'Recognizer', email: a.email, status: 'pending', created_at: a.created_at }));
+    asks.forEach((a) => { if (prints.has(a.rec.kind)) later.delete(a.id); });
+    requests = [...(d.activity || []), ...deleg.requests, ...invites, ...asks];
     paintDelegation();
+    authcard.paint();
     await loadFeed(uid).catch(() => {});
     if (!user || user.id !== uid || seq !== activitySeq) return;
     activityReady = true;
@@ -3221,6 +3455,37 @@
     paintDelegation();
   }
 
+  async function answerRecognizer(r, accept) {
+    if (!user || answering.has(r.id)) return;
+    const uid = user.id;
+    const { id, kind } = r.rec;
+    answering.add(r.id);
+    failures.delete(r.id);
+    paintNotes();
+    let go = true;
+    if (accept) {
+      await prints.refresh();
+      if (!user || user.id !== uid) return;
+      if (!prints.has(kind)) {
+        answering.delete(r.id);
+        later.add(r.id);
+        paintNotes();
+        toast('Set up your ' + (kind === 'face' ? 'Faceprint' : 'Fingerprint') + ' first.');
+        openSheet('identity');
+        return;
+      }
+      go = await prints.confirm(kind);
+    }
+    if (go) {
+      const { data, error } = await sb.rpc('recognizer_answer', { p_delegation: id, p_kind: kind, p_accept: accept });
+      if (error || data) failures.set(r.id, error ? error.message : data);
+    }
+    answering.delete(r.id);
+    if (!user || user.id !== uid) return;
+    await loadActivity();
+    paintNotes();
+  }
+
   $('delForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const to = $('delTo').value.trim();
@@ -3264,6 +3529,8 @@
     deadlines.clear();
     $('actList').replaceChildren();
     answering.clear();
+    later.clear();
+    authcard.reset();
     failures.clear();
     paintNotes();
   }
