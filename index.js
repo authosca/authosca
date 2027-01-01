@@ -2462,6 +2462,54 @@
     row.addEventListener('click', () => openSheet(key));
     pageRows[key] = row;
   });
+  let muted = false;
+  const muteKey = () => 'authosca:muted:' + user.id;
+  const notifyBtns = [];
+  const paintNotify = () => notifyBtns.forEach((b) => b.setAttribute('aria-pressed', String((b.value === 'off') === muted)));
+  function setNotify(on) {
+    if (!user || on !== muted) return;
+    muted = !on;
+    try { localStorage.setItem(muteKey(), muted ? '1' : ''); } catch (_) {}
+    if (on) remember('dismissed', [...notices, OFFICIAL].map(keyOf));
+    paintNotify();
+    paintNotes();
+    if (sb) sb.rpc('log_preference', { item: 'notifications' }).then(() => {}, () => {});
+  }
+  (() => {
+    const button = (cls, text) => {
+      const b = el('button', cls, text);
+      b.type = 'button';
+      return b;
+    };
+    const group = (cls, ...kids) => {
+      const box = el('div', cls);
+      box.append(...kids);
+      return box;
+    };
+    const row = (text) => {
+      const b = button('row');
+      b.append(el('span', null, text));
+      return b;
+    };
+    ['On', 'Off'].forEach((text) => {
+      const b = button('io-btn', text);
+      b.value = text.toLowerCase();
+      b.addEventListener('click', () => setNotify(b.value === 'on'));
+      notifyBtns.push(b);
+    });
+    const toggles = group('io', ...notifyBtns);
+    toggles.setAttribute('role', 'group');
+    toggles.setAttribute('aria-label', 'Pop-up notifications');
+    const asks = button('row opt');
+    asks.id = 'requestsBtn';
+    asks.append(group('', el('span', null, 'Requests'), el('span', 'siv-desc', 'Manage how apps ask for access with your Authcard.')));
+    sheets.notifications.append(group('sheet-body',
+      group('grp', row('Systems')),
+      toggles,
+      el('p', 'set-sub info-note', 'On shows announcements as pop-ups. Off keeps them quietly in your bell. Requests that need your answer still pop up.'),
+      group('grp dev-link', asks, row('Rotations'), row('Providers'), row('Attempts'))
+    ));
+  })();
   const typeBtn = $('typeBtn');
   let accountType = null;
   function signedInWith() {
@@ -3318,7 +3366,7 @@
 
   function paintStack() {
     const pending = user ? [...requests, sample].filter((r) => r && statusOf(r) === 'pending' && !later.has(r.id)) : [];
-    const news = user && activityReady ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
+    const news = user && activityReady && !muted ? [...notices, OFFICIAL].filter((r) => !has('dismissed', keyOf(r)) && !has('deleted', keyOf(r))) : [];
     prints.keep(pending.map((r) => r.id));
     const waiting = [...pending, ...news];
     const ids = new Set(waiting.map(keyOf));
@@ -3796,6 +3844,8 @@
     toggle.disabled = true;
     showQr(null);
     setActive(false);
+    try { muted = localStorage.getItem(muteKey()) === '1'; } catch (_) { muted = false; }
+    paintNotify();
     resetActivity();
     let prov = '';
     try { prov = localStorage.getItem('authosca:prov:' + user.id); } catch (_) {}
