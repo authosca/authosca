@@ -2502,7 +2502,7 @@
     toggles.setAttribute('aria-label', 'Pop-up notifications');
     const asks = button('row opt');
     asks.id = 'requestsBtn';
-    asks.append(group('', el('span', null, 'Requests'), el('span', 'siv-desc', 'Manage how apps ask for access with your Authcard.')));
+    asks.append(group('', el('span', null, 'Requests'), el('span', 'siv-desc', 'See your history of approved, denied and expired requests.')));
     sheets.notifications.append(group('sheet-body',
       group('grp', row('Systems')),
       toggles,
