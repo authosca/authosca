@@ -3427,7 +3427,7 @@
       Object.assign(n.style, { position: 'absolute', top: top + 'px', left: left + 'px', width: width + 'px' });
       n.classList.add('out');
       n.inert = true;
-      n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).onfinish = () => n.remove();
+      n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, fill: 'forwards' }).onfinish = () => n.remove();
     });
     let last = null;
     shown.forEach((r) => {
@@ -3892,7 +3892,7 @@
         ]).then(() => {
           if (!user || user.id !== uid) return;
           hideSplash();
-          setTimeout(() => { if (user && user.id === uid) { revealed = true; syncQr(); } }, 1000);
+          setTimeout(() => { if (user && user.id === uid) { revealed = true; syncQr(); } }, 700);
         });
         startPolling();
       }
@@ -3932,7 +3932,7 @@
     const app = $('app');
     app.classList.add('leaving');
     try {
-      if (!reduceMotion()) await wait(300);
+      if (!reduceMotion()) await wait(200);
       document.querySelector('.gs').classList.add('entering');
       if (sb) await sb.auth.signOut();
       apply(null);
