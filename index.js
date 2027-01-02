@@ -2980,10 +2980,11 @@
     let order;
     let sending = false;
     let rules = null;
-    let known = null;
     let saving = false;
     let month = null;
     let uses = {};
+    let picked = null;
+    const FIRST = new Date(2027, 0, 1);
     const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
     const row = (cls, text, value, run) => {
@@ -3015,11 +3016,10 @@
     async function load() {
       if (!sb || !user) return;
       const uid = user.id;
-      const [turning, ordered, ruled, used] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order'), sb.rpc('card_rules_get'), sb.rpc('my_providers')]);
+      const [turning, ordered, ruled] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order'), sb.rpc('card_rules_get')]);
       if (!user || user.id !== uid) return;
       if (!ruled.error) rules = ruled.data;
       else if (!rules) rules = false;
-      known = used.error ? null : appNames(used.data);
       if (!turning.error) rotation = turning.data;
       if (!ordered.error) order = ordered.data;
       paintValue();
@@ -3075,7 +3075,7 @@
       if (!cardId || rotation === null) return head(title, 'Loading\u2026');
       head(title, rotation ? 'Tap the card to flip it. Rotation is on, so a saved image stops working after one use.' : 'Tap the card to flip it. Keep a saved image private.');
       preview();
-      const b = el('button', 'btn btn-primary', 'Save card');
+      const b = el('button', 'btn btn-primary', 'Order');
       b.type = 'button';
       view.append(b);
       const msg = message();
@@ -3097,64 +3097,59 @@
     function physical() {
       const title = 'Physical card';
       if (!cardId || order === undefined) return head(title, 'Loading\u2026');
-      head(title, (order ? 'You are on the pre-order list.' : 'Free pre-order.') + ' Cards arrive April to May 2027, in the light or dark color you are using when you save.');
+      const name = (profile && profile.legal_name) || '';
+      const phone = ((account && account.phone) || '').replace(/[^0-9+]/g, '');
+      const address = (account && account.home && account.home.line) || '';
+      const open = !order || order.status === 'preordered';
+      const missing = [[name.length > 1, 'legal name'], [phone.length > 7, 'phone number'], [address.length > 9, 'home address']].filter(([ok]) => !ok).map(([, what]) => what);
+      const about = (order ? 'You are on the list.' : 'Free pre-order.') + ' Uses the legal name, phone and home address on your account. Cards arrive April to May 2027, in your current light or dark color.';
+      const block = !open ? '' : account === false ? "Couldn't load your info. Go back and try again." : !profile || !account ? 'Loading\u2026' : missing.length ? 'Add your ' + missing.join(', ') + ' in Settings, Account, to order.' : '';
+      head(title, block || about);
+      const hint = view.lastElementChild;
+      hint.classList.toggle('err', !!block);
       preview();
-      if (order && order.status !== 'preordered') return view.append(el('p', 'set-msg', 'Your order is ' + order.status + '.'));
-      const form = el('form');
-      form.noValidate = true;
-      const field = (tag, label, max, value) => {
-        const input = el(tag, 'in');
-        input.placeholder = label;
-        input.setAttribute('aria-label', label);
-        input.maxLength = max;
-        input.value = value || '';
-        form.append(input);
-        return input;
-      };
-      const saved = order || {};
-      const name = field('input', 'Full name', 80, saved.name || (profile && profile.legal_name));
-      const phone = field('input', 'Phone, like +63 917 123 4567', 24, saved.phone || (account && account.phone));
-      phone.type = 'tel';
-      const address = field('textarea', 'Complete shipping address', 200, saved.address || (account && account.home && account.home.line));
+      if (!open) return view.append(el('p', 'set-msg', 'Your order is ' + order.status + '.'));
       const actions = el('div', 'ask-actions');
-      const send = el('button', 'btn btn-primary', order ? 'Update pre-order' : 'Pre-order');
-      send.type = 'submit';
+      const send = el('button', 'btn btn-primary', 'Order');
+      send.type = 'button';
+      send.disabled = !!block;
       actions.append(send);
       let cancel = null;
       if (order) {
         cancel = el('button', 'ask-clear');
         cancel.type = 'button';
-        cancel.setAttribute('aria-label', 'Cancel pre-order');
-        cancel.title = 'Cancel pre-order';
+        cancel.setAttribute('aria-label', 'Cancel order');
+        cancel.title = 'Cancel order';
         cancel.innerHTML = $('fingerDelete').innerHTML;
         actions.append(cancel);
       }
-      form.append(actions);
-      view.append(form);
-      const msg = message();
+      view.append(actions);
+      let timer;
+      const fail = (text) => {
+        clearTimeout(timer);
+        hint.textContent = text;
+        hint.classList.add('err');
+        timer = setTimeout(() => {
+          hint.textContent = block || about;
+          hint.classList.toggle('err', !!block);
+        }, 5000);
+      };
       const run = async (rpcName, args) => {
         if (sending || !user) return;
         const uid = user.id;
         sending = true;
         send.disabled = true;
-        note(msg, '');
         const { data, error } = await sb.rpc(rpcName, args);
         sending = false;
         if (!user || user.id !== uid) return;
-        send.disabled = false;
-        if (error) return note(msg, error.message);
+        send.disabled = !!block;
+        if (error) return fail(error.message);
         order = data || null;
         paint(true);
         $('authcardSheet').querySelector('.sheet-body').scrollTop = 0;
       };
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const lib = window.libphonenumber;
-        const number = lib && lib.parsePhoneNumberFromString(phone.value, 'PH');
-        if (lib && !(number && number.isValid())) return note(msg, 'Enter a valid phone number.');
-        run('card_preorder', { p_theme: theme(), p_name: name.value, p_phone: number ? number.number : phone.value.replace(/[^0-9+]/g, ''), p_address: address.value });
-      });
-      if (cancel) cancel.addEventListener('click', () => { if (window.confirm('Cancel your pre-order?')) run('card_preorder_cancel'); });
+      send.addEventListener('click', () => run('card_preorder', { p_theme: theme(), p_name: name, p_phone: phone, p_address: address }));
+      if (cancel) cancel.addEventListener('click', () => { if (window.confirm('Cancel your order?')) run('card_preorder_cancel'); });
     }
 
     async function rotate(on) {
@@ -3234,9 +3229,7 @@
       schedule: ['days', 'from', 'to', 'pause', 'expires'],
       places: ['places'],
       place: ['places'],
-      apps: ['new_apps', 'only'],
       privacy: ['never'],
-      security: ['auto_off', 'lock', 'delegate'],
     };
     const rule = () => (rules && rules.rules) || {};
     const without = (keys) => Object.fromEntries(Object.entries(rule()).filter(([k]) => !keys.includes(k)));
@@ -3353,7 +3346,7 @@
       }
     }
 
-    const monthStart = () => month || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const monthStart = () => month || new Date(Math.max(new Date(new Date().getFullYear(), new Date().getMonth(), 1), FIRST));
     const monthKey = () => monthStart().toLocaleDateString('en-CA');
 
     async function loadMonth() {
@@ -3381,6 +3374,7 @@
         b.setAttribute('aria-label', about);
         b.addEventListener('click', () => {
           month = new Date(year, at + by, 1);
+          picked = null;
           paint();
           loadMonth();
         });
@@ -3388,22 +3382,35 @@
       };
       const bar = el('div', 'cal-bar');
       const next = arrow('\u203a', 'Next month', 1);
-      next.disabled = current;
-      bar.append(arrow('\u2039', 'Previous month', -1), el('p', null, first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), next);
+      next.disabled = first >= new Date(today.getFullYear(), today.getMonth(), 1);
+      const prev = arrow('\u2039', 'Previous month', -1);
+      prev.disabled = first <= FIRST;
+      bar.append(prev, el('p', null, first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), next);
       const grid = el('div', 'cal');
       ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((d) => grid.append(el('span', 'cal-head', d)));
       for (let i = 0; i < first.getDay(); i++) grid.append(el('i'));
       let total = 0;
+      const cells = [];
+      const sum = el('p', 'set-msg');
+      sum.setAttribute('role', 'status');
+      const tell = () => {
+        cells.forEach((cell, i) => cell.setAttribute('aria-pressed', String(picked === i + 1)));
+        const one = picked ? first.toLocaleDateString('en-US', { month: 'short' }) + ' ' + picked + ', uses: ' + ((days && days[picked]) || 0) + ' \u00b7 ' : '';
+        sum.textContent = days === null ? "Couldn't load your status. Go back and try again." : days ? one + 'Total uses: ' + short.format(total) : 'Loading\u2026';
+      };
       for (let d = 1, last = new Date(year, at + 1, 0).getDate(); d <= last; d++) {
         const n = (days && days[d]) || 0;
-        const cell = el('span', current && d === today.getDate() ? 'cal-today' : null);
-        cell.setAttribute('role', 'img');
+        const cell = el('button', current && d === today.getDate() ? 'cal-today' : null);
+        cell.type = 'button';
         cell.setAttribute('aria-label', 'Day ' + d + ', uses: ' + n);
         cell.append(el('small', null, d), el('b', null, n ? short.format(n) : ''));
+        cell.addEventListener('click', () => { picked = d; tell(); });
+        cells.push(cell);
         grid.append(cell);
         total += n;
       }
-      view.append(bar, grid, el('p', 'set-msg', days === null ? "Couldn't load your status. Go back and try again." : days ? 'Total uses: ' + short.format(total) : 'Loading\u2026'));
+      tell();
+      view.append(bar, grid, sum);
     }
 
     function limits() {
@@ -3459,7 +3466,7 @@
         if (window.confirm('Remove ' + p.name + '?')) saveRules({ ...without(['places']), places: list.filter((_, n) => n !== i) }, msg);
       }))));
       view.append(msg);
-      if (list.length < 10) action('Create', () => open('place'));
+      if (list.length < 25) action('Create', () => open('place'));
     }
 
     function mapPicker(start, radius) {
@@ -3584,43 +3591,6 @@
       map.go(here() || { lat: 14.5995, lon: 120.9842 });
     }
 
-    function apps() {
-      const r = rule();
-      const listed = known && (known.size || (r.only || []).length);
-      head('Apps', 'Block new apps stops any app you haven\u2019t approved before.' + (listed ? ' Checking apps allows only those.' : ''));
-      if (!known) {
-        if (known === null) loadKnown();
-        view.append(el('p', 'set-msg', known === false ? 'Loading\u2026' : "Couldn't load your apps. Go back and try again."));
-        return;
-      }
-      const fresh = check('Block new apps', r.new_apps);
-      view.append(group([fresh]));
-      const names = new Map(known);
-      (r.only || []).forEach((key) => { if (!names.has(key)) names.set(key, pretty(key)); });
-      const pairs = [...names].map(([key, name]) => [key, check(name, (r.only || []).includes(key))]);
-      if (pairs.length) view.append(group(pairs.map(([, b]) => b)));
-      footer('apps', () => {
-        const values = {};
-        if (checked([['new', fresh]]).length) values.new_apps = true;
-        const only = checked(pairs);
-        if (only.length) values.only = only;
-        return values;
-      });
-    }
-
-    function appNames(apps) {
-      return new Map(apps.map((a) => [a.origin || a.app_name, a.app_name]));
-    }
-
-    async function loadKnown() {
-      const uid = user.id;
-      known = false;
-      const { data, error } = await sb.rpc('my_providers');
-      if (!user || user.id !== uid) return;
-      known = error ? undefined : appNames(data);
-      paint(true);
-    }
-
     function privacy() {
       head('Privacy', 'Checked details are never shared, even when an app asks and you approve.');
       const never = rule().never || [];
@@ -3632,40 +3602,13 @@
       });
     }
 
-    function security(delegates) {
-      head('Security', 'Extra ways to protect your card.');
-      const r = rule();
-      const off = check('Turn card off after each use', r.auto_off);
-      view.append(group([off]));
-      label('Turn card off after this many denials in 1 hour');
-      const lock = chips([[0, 'Never'], [3, '3'], [5, '5'], [10, '10']], [r.lock || 0], true);
-      label(delegates ? 'When these rules block, ask a delegate' : 'Add a delegate to use these');
-      const pairs = [['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps']].map(([key, name]) => {
-        const b = check(name, (r.delegate || []).includes(key));
-        b.disabled = !delegates && !(r.delegate || []).includes(key);
-        return [key, b];
-      });
-      view.append(group(pairs.map(([, b]) => b)));
-      footer('security', () => {
-        const values = {};
-        if (checked([['off', off]]).length) values.auto_off = true;
-        const n = lock.value()[0];
-        if (n) values.lock = n;
-        const asked = checked(pairs);
-        if (asked.length) values.delegate = asked;
-        return values;
-      });
-    }
-
     function customize() {
       if (!rules) return head('Rules', rules === false ? "Couldn't load your rules. Go back and try again." : 'Loading\u2026');
       if (page === 'limits') limits();
       else if (page === 'schedule') schedule();
       else if (page === 'places') places();
       else if (page === 'place') addPlace();
-      else if (page === 'apps') apps();
-      else if (page === 'privacy') privacy();
-      else security(deleg.delegates.filter((d) => d.accepted).length);
+      else privacy();
     }
 
     function paint(force) {
@@ -3673,8 +3616,8 @@
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
       const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
-        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order], page === 'status' && [monthKey(), uses[monthKey()] === undefined ? 0 : uses[monthKey()]],
-        page in RULES && [rules && rules.rules, rules === false, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
+        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order, profile && profile.legal_name, account && [account.phone, account.home]], page === 'status' && [monthKey(), uses[monthKey()] === undefined ? 0 : uses[monthKey()]],
+        page in RULES && [rules && rules.rules, rules === false]]);
       if (!force && next === sig) return;
       sig = next;
       seq++;
@@ -3722,6 +3665,7 @@
     $('trackingBtn').addEventListener('click', () => open('tracking'));
     $('statusBtn').addEventListener('click', () => {
       month = null;
+      picked = null;
       open('status');
       loadMonth();
     });
@@ -3740,9 +3684,9 @@
         order = undefined;
         sending = false;
         rules = null;
-        known = null;
         saving = false;
         month = null;
+        picked = null;
         uses = {};
         paintValue();
         show(null);

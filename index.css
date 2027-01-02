@@ -282,6 +282,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .ask, #cardList, #infoList, .pz > div:first-child { animation: fade 0.14s ease 0.14s backwards; }
 .ask h3 { text-align: center; margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--white); text-wrap: balance; }
 .ask-hint { text-align: center; margin: 8px 0 20px; font-size: 0.8125rem; color: var(--muted); }
+.ask-hint.err { color: var(--text); }
 .ask .in:not(textarea) { height: 52px; }
 .ask .btn { width: 100%; margin-top: 16px; border: 0; border-radius: 999px; cursor: pointer; }
 .ask .btn:disabled { background: var(--raise); color: var(--muted); cursor: default; box-shadow: none; }
@@ -636,7 +637,9 @@ div.row { cursor: default; }
 .cal-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .cal-bar p { margin: 0; font-weight: 500; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
-.cal span { display: grid; align-content: center; min-height: 48px; border-radius: 12px; background: var(--surface); }
+.cal span, .cal button { display: grid; align-content: center; min-height: 48px; padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: inherit; }
+.cal button { cursor: pointer; }
+.cal [aria-pressed="true"] { background: var(--raise); }
 .cal small { font-size: 0.6875rem; color: var(--muted); }
 .cal b { min-height: 1.4em; font-size: 0.8125rem; }
 .cal .cal-head { min-height: 24px; background: none; font-size: 0.75rem; color: var(--muted); }
