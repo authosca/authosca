@@ -18,7 +18,7 @@
   --white: #f4f3f1;
 
   --serif: "Etna", "Newsreader", "Iowan Old Style", Georgia, serif;
-  --sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif;
+  --sans: "Nunito", system-ui, sans-serif;
 
   --gutter: 20px;
 
@@ -611,7 +611,7 @@ div.row { cursor: default; }
 .pz-dot[data-accent="mono"] { --accent: initial; }
 :root[data-accent]:not([data-accent="mono"]) { --white-grad: linear-gradient(135deg, var(--accent), var(--accent)); --on-fill: #fff; --fill: var(--accent); }
 :root[data-font="manrope"] { --sans: "Manrope", system-ui, sans-serif; }
-:root[data-font="nunito"] { --sans: "Nunito", system-ui, sans-serif; }
+:root[data-font="inter"] { --sans: "Inter", system-ui, sans-serif; }
 :root[data-font="lora"] { --sans: "Lora", Georgia, serif; }
 :root[data-font="atkinson"] { --sans: "Atkinson Hyperlegible", system-ui, sans-serif; }
 :root[data-size="small"] { font-size: 93.75%; }

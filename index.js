@@ -4591,12 +4591,12 @@
     ['accent', 'Accent', ['mono', 'blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'amber', 'green', 'teal'], 'Colors buttons and switches.'],
     ['vibration', 'Vibration', ['on', 'off'], 'A short buzz when you tap.'],
     ['motion', 'Motion', ['on', 'off'], 'Turn off to stop animations.'],
-    ['font', 'Font', ['default', 'manrope', 'nunito', 'lora', 'atkinson'], 'Used across Authosca.'],
+    ['font', 'Font', ['default', 'inter', 'manrope', 'lora', 'atkinson'], 'Used across Authosca.'],
     ['size', 'Text size', ['small', 'medium', 'large'], 'Changes how big text appears.'],
   ];
   if (prefs.size === 'xl') prefs.size = 'large';
-  if (['inter', 'serif', 'system', 'mono'].includes(prefs.font)) prefs.font = { inter: 'manrope', serif: 'lora' }[prefs.font] || 'default';
-  const label = (value) => value[0].toUpperCase() + value.slice(1);
+  if (['nunito', 'serif', 'system', 'mono'].includes(prefs.font)) prefs.font = prefs.font === 'serif' ? 'lora' : 'default';
+  const label = (value) => (value === 'atkinson' ? 'Atkinson Hyperlegible' : value[0].toUpperCase() + value.slice(1));
   const lightNow = () => {
     if (prefs.theme === 'system') return system.matches;
     if (prefs.theme !== 'auto') return prefs.theme === 'light';
