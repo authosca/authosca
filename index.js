@@ -1441,13 +1441,14 @@
 
   async function loadAccount() {
     if (!user) return;
-    prints.refresh();
+    const scans = prints.refresh().catch(() => {});
     const uid = user.id;
     const d = await accountCall('get').catch(() => ({ error: 'offline' }));
     if (!user || user.id !== uid) return;
     if (d.account) account = d.account;
     else if (!account) account = false;
     paintAccount();
+    await scans;
   }
 
   async function saveAccount(k, value) {
@@ -2206,8 +2207,7 @@
     loadFailed = !!d.error && !profile;
     if (!d.error) profile = d.profile || {};
     paintList();
-    paintHeader();
-    loadAccount();
+    await Promise.all([paintHeader(), loadAccount()]);
   }
 
   let devices = null;
@@ -3014,11 +3014,11 @@
     async function load() {
       if (!sb || !user) return;
       const uid = user.id;
-      const [turning, ordered, ruled] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order'), sb.rpc('card_rules_get')]);
+      const [turning, ordered, ruled, used] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order'), sb.rpc('card_rules_get'), sb.rpc('my_providers')]);
       if (!user || user.id !== uid) return;
       if (!ruled.error) rules = ruled.data;
       else if (!rules) rules = false;
-      known = null;
+      known = used.error ? null : appNames(used.data);
       if (!turning.error) rotation = turning.data;
       if (!ordered.error) order = ordered.data;
       paintValue();
@@ -3562,12 +3562,16 @@
       });
     }
 
+    function appNames(apps) {
+      return new Map(apps.map((a) => [a.origin || a.app_name, a.app_name]));
+    }
+
     async function loadKnown() {
       const uid = user.id;
       known = false;
       const { data, error } = await sb.rpc('my_providers');
       if (!user || user.id !== uid) return;
-      known = error ? undefined : new Map(data.map((a) => [a.origin || a.app_name, a.app_name]));
+      known = error ? undefined : appNames(data);
       paint(true);
     }
 
@@ -4352,7 +4356,7 @@
     cardId = d.card_id;
     showQr(d.card_id);
     setActive(d.status === 'enabled');
-    await Promise.all([loadActivity(), loadProfile()]);
+    await Promise.all([loadActivity(), loadProfile(), authcard.load()]);
   }
 
   async function refreshCode() {
@@ -4445,7 +4449,7 @@
     const key = String(url);
     if (key !== lastAvatar) {
       lastAvatar = key;
-      paintAvatar($('avatar'), url);
+      return paintAvatar($('avatar'), url);
     }
   }
 
@@ -4471,11 +4475,11 @@
     let prov = '';
     try { prov = localStorage.getItem('authosca:prov:' + user.id); } catch (_) {}
     foldProviders(prov === '1', true);
-    syncProviders(true);
+    const providers = syncProviders(true);
     accountType = null;
     try { accountType = localStorage.getItem('authosca:type:' + user.id); } catch (_) {}
     paintType();
-    syncType();
+    const types = syncType();
     delete pendingPhotos.avatar_url;
     delete pendingPhotos.cover_url;
     loadFailed = false;
@@ -4485,7 +4489,7 @@
     const name = displayName();
     $('hdName').textContent = name;
     lastAvatar = String(oauthAvatar);
-    return paintAvatar($('avatar'), oauthAvatar);
+    return Promise.allSettled([paintAvatar($('avatar'), oauthAvatar), providers, types]);
   }
 
   function apply(session) {
@@ -4496,15 +4500,16 @@
         showSheet(null);
         showSplash();
         revealed = false;
-        const avatarReady = render();
+        const painted = render();
         window.scrollTo(0, 0);
         const uid = user.id;
         place.start(uid);
         Promise.race([
           Promise.allSettled([
             loadCard(),
-            avatarReady,
+            painted,
             loadDevices(),
+            loadLog(),
             Promise.race([place.ready(), wait(2500)]).then(() => AuthoscaMap.ready()),
             document.fonts && document.fonts.ready,
             wait(MIN_SPLASH),
