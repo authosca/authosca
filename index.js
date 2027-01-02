@@ -705,7 +705,6 @@
       if (at !== session) return;
       if (!credential) {
         unlock('finger');
-        fail('finger', 'Nothing was registered. Try again.');
         return;
       }
       lock('finger');
@@ -746,7 +745,6 @@
       if (at !== session) return;
       if (!credential) {
         unlock('finger');
-        fail('finger', 'Not verified. Try again.');
         return;
       }
       lock('finger');
@@ -878,7 +876,7 @@
       return data;
     }
 
-    function restartFace(step, message) {
+    function restartFace(step, message = '') {
       stopCamera();
       say('');
       faceButtons(step, 'Try again', step ? confirmScan : start, !!step);
@@ -1109,7 +1107,7 @@
       if (at !== session) return;
       say('');
       if (!data) {
-        restartFace(step, "Couldn't read your face. Try again.");
+        restartFace(step);
         return;
       }
       if (!step) {
@@ -1118,7 +1116,7 @@
         return;
       }
       if (gap(first.desc, data.desc) > FACE_GAP) {
-        restartFace(1, "That didn't match your first scan. Try again.");
+        restartFace(1);
         return;
       }
       result = data;
@@ -1132,7 +1130,7 @@
         source = video;
         if (grab()) check = checkFace(measure());
       } catch (_) {
-        restartFace(step, 'The scan stopped. Try again.');
+        restartFace(step);
         return;
       }
       if (check && check.sample) {
@@ -2984,6 +2982,9 @@
     let rules = null;
     let known = null;
     let saving = false;
+    let month = null;
+    let uses = {};
+    const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
     const row = (cls, text, value, run) => {
       const b = el('button', cls);
@@ -3023,6 +3024,7 @@
       if (!ordered.error) order = ordered.data;
       paintValue();
       paint();
+      if (page === 'status') loadMonth();
     }
 
     const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -3202,7 +3204,7 @@
       if (!prints.known()) return head(title, 'Loading\u2026');
       if (!prints.secured()) {
         head(title, 'Switch on 2SIV in Identity to assign a recognizer.');
-        return action('Open Identity', () => openSheet('identity'));
+        return action('Identity', () => openSheet('identity'));
       }
       if (!delegates.length) {
         head(title, 'You need at least one delegate who accepted your request.');
@@ -3351,21 +3353,63 @@
       }
     }
 
+    const monthStart = () => month || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const monthKey = () => monthStart().toLocaleDateString('en-CA');
+
+    async function loadMonth() {
+      if (!sb || !user) return;
+      const uid = user.id;
+      const key = monthKey();
+      const { data, error } = await sb.rpc('card_calendar', { p_month: key, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (!user || user.id !== uid) return;
+      if (!error) uses[key] = data;
+      else if (!uses[key]) uses[key] = null;
+      paint();
+    }
+
     function status() {
-      head('Status', 'How often your card has been used.');
-      if (!rules) return view.append(el('p', 'set-msg', rules === false ? "Couldn't load your status. Go back and try again." : 'Loading\u2026'));
-      const r = rule();
-      view.append(group([['Today', 'today', 'day'], ['This week', 'week', 'week'], ['This month', 'month', 'month']].map(([name, key, max]) => {
-        const line = el('div', 'row opt');
-        line.append(el('span', null, name), el('span', 'row-val', rules[key] + (r[max] ? ' of ' + r[max] : '')));
-        return line;
-      })));
+      head('Status', 'How often your card was used each day.');
+      const first = monthStart();
+      const year = first.getFullYear();
+      const at = first.getMonth();
+      const today = new Date();
+      const current = year === today.getFullYear() && at === today.getMonth();
+      const days = uses[monthKey()];
+      const arrow = (text, about, by) => {
+        const b = el('button', 'chip', text);
+        b.type = 'button';
+        b.setAttribute('aria-label', about);
+        b.addEventListener('click', () => {
+          month = new Date(year, at + by, 1);
+          paint();
+          loadMonth();
+        });
+        return b;
+      };
+      const bar = el('div', 'cal-bar');
+      const next = arrow('\u203a', 'Next month', 1);
+      next.disabled = current;
+      bar.append(arrow('\u2039', 'Previous month', -1), el('p', null, first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })), next);
+      const grid = el('div', 'cal');
+      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((d) => grid.append(el('span', 'cal-head', d)));
+      for (let i = 0; i < first.getDay(); i++) grid.append(el('i'));
+      let total = 0;
+      for (let d = 1, last = new Date(year, at + 1, 0).getDate(); d <= last; d++) {
+        const n = (days && days[d]) || 0;
+        const cell = el('span', current && d === today.getDate() ? 'cal-today' : null);
+        cell.setAttribute('role', 'img');
+        cell.setAttribute('aria-label', 'Day ' + d + ', uses: ' + n);
+        cell.append(el('small', null, d), el('b', null, n ? short.format(n) : ''));
+        grid.append(cell);
+        total += n;
+      }
+      view.append(bar, grid, el('p', 'set-msg', days === null ? "Couldn't load your status. Go back and try again." : days ? 'Total uses: ' + short.format(total) : 'Loading\u2026'));
     }
 
     function limits() {
       head('Limits', 'Leave a box empty for no limit.');
       const r = rule();
-      const made = inputs([['day', 'Uses per day', 'number', r.day], ['week', 'Uses per week', 'number', r.week], ['month', 'Uses per month', 'number', r.month], ['app_day', 'Uses per app a day', 'number', r.app_day], ['gap', 'Minutes between uses', 'number', r.gap]]);
+      const made = inputs([['day', 'Usage/day', 'number', r.day], ['week', 'Usage/week', 'number', r.week], ['month', 'Usage/month', 'number', r.month], ['app_day', 'Usage/app', 'number', r.app_day], ['gap', 'Usage/mins', 'number', r.gap]]);
       footer('limits', (fail) => {
         const values = {};
         for (const [key, input] of Object.entries(made)) {
@@ -3381,11 +3425,13 @@
     function schedule() {
       head('Schedule', 'Choose when your card works.');
       const r = rule();
-      const days = chips(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d, i) => [i, d]), r.days || [0, 1, 2, 3, 4, 5, 6]);
+      const on = r.days || [0, 1, 2, 3, 4, 5, 6];
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((name, i) => [i, check(name, on.includes(i))]);
+      view.append(group(days.map(([, b]) => b)));
       const paused = r.pause && new Date(r.pause) > new Date() ? new Date(r.pause).toLocaleDateString('en-CA') : '';
       const made = inputs([['from', 'From', 'time', r.from], ['to', 'Until', 'time', r.to], ['pause', 'Paused until', 'date', paused], ['expires', 'Last day of use', 'date', r.expires]]);
       footer('schedule', (fail) => {
-        const picked = days.value();
+        const picked = checked(days);
         if (!picked.length) return fail('Pick at least one day.');
         const values = picked.length < 7 ? { days: picked } : {};
         const from = made.from.value;
@@ -3413,7 +3459,7 @@
         if (window.confirm('Remove ' + p.name + '?')) saveRules({ ...without(['places']), places: list.filter((_, n) => n !== i) }, msg);
       }))));
       view.append(msg);
-      if (list.length < 10) action('Add a place', () => open('place'));
+      if (list.length < 10) action('Create', () => open('place'));
     }
 
     function mapPicker(start, radius) {
@@ -3500,7 +3546,7 @@
     }
 
     function addPlace() {
-      head('Add a place', 'Drag the map so the pin sits on the spot.');
+      head('Create', 'Drag the map so the pin sits on the spot.');
       const name = el('input', 'in');
       name.placeholder = 'Name, like Home';
       name.setAttribute('aria-label', 'Place name');
@@ -3525,7 +3571,7 @@
       label('What happens there');
       const mode = chips([['allow', 'Only works here'], ['block', 'Blocked here']], ['allow'], true);
       const actions = el('div', 'ask-actions');
-      const send = el('button', 'btn btn-primary', 'Add place');
+      const send = el('button', 'btn btn-primary', 'Create');
       send.type = 'button';
       actions.append(send);
       view.append(actions);
@@ -3541,7 +3587,7 @@
     function apps() {
       const r = rule();
       const listed = known && (known.size || (r.only || []).length);
-      head('Apps', 'Choose which apps can use your card.' + (known ? (listed ? ' Check apps to trust only those, or none to allow all.' : ' Apps you use it with will appear here to trust.') : ''));
+      head('Apps', 'Block new apps stops any app you haven\u2019t approved before.' + (listed ? ' Checking apps allows only those.' : ''));
       if (!known) {
         if (known === null) loadKnown();
         view.append(el('p', 'set-msg', known === false ? 'Loading\u2026' : "Couldn't load your apps. Go back and try again."));
@@ -3578,7 +3624,7 @@
     function privacy() {
       head('Privacy', 'Checked details are never shared, even when an app asks and you approve.');
       const never = rule().never || [];
-      const pairs = Object.entries(SCOPE_NAMES).map(([key, name]) => [key, check(name[0].toUpperCase() + name.slice(1), never.includes(key))]);
+      const pairs = Object.entries(SCOPE_NAMES).filter(([key]) => key !== 'phone').map(([key, name]) => [key, check(name[0].toUpperCase() + name.slice(1), never.includes(key))]);
       view.append(group(pairs.map(([, b]) => b)));
       footer('privacy', () => {
         const picked = checked(pairs);
@@ -3587,11 +3633,13 @@
     }
 
     function security(delegates) {
-      head('Security', 'Pick how many denials in an hour turn your card off. ' + (delegates ? 'Checked rules ask a delegate instead of blocking.' : 'Add a delegate in Delegation to let them decide the rules below.'));
+      head('Security', 'Extra ways to protect your card.');
       const r = rule();
       const off = check('Turn card off after each use', r.auto_off);
       view.append(group([off]));
+      label('Turn card off after this many denials in 1 hour');
       const lock = chips([[0, 'Never'], [3, '3'], [5, '5'], [10, '10']], [r.lock || 0], true);
+      label(delegates ? 'When these rules block, ask a delegate' : 'Add a delegate to use these');
       const pairs = [['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps']].map(([key, name]) => {
         const b = check(name, (r.delegate || []).includes(key));
         b.disabled = !delegates && !(r.delegate || []).includes(key);
@@ -3625,7 +3673,7 @@
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
       const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
-        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order], page === 'status' && rules,
+        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order], page === 'status' && [monthKey(), uses[monthKey()] === undefined ? 0 : uses[monthKey()]],
         page in RULES && [rules && rules.rules, rules === false, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
       if (!force && next === sig) return;
       sig = next;
@@ -3672,7 +3720,11 @@
     document.querySelectorAll('#cardList [data-rule]').forEach((b) => b.addEventListener('click', () => open(b.dataset.rule)));
     $('rotationBtn').addEventListener('click', () => open('rotation'));
     $('trackingBtn').addEventListener('click', () => open('tracking'));
-    $('statusBtn').addEventListener('click', () => open('status'));
+    $('statusBtn').addEventListener('click', () => {
+      month = null;
+      open('status');
+      loadMonth();
+    });
     $('recognizerBtn').addEventListener('click', () => {
       open('recognizer');
       prints.refresh().then(() => paint());
@@ -3690,6 +3742,8 @@
         rules = null;
         known = null;
         saving = false;
+        month = null;
+        uses = {};
         paintValue();
         show(null);
       },
@@ -4258,6 +4312,14 @@
     paintNotes();
   }
 
+  const delHint = $('delTo').placeholder;
+  function delError(text) {
+    const input = $('delTo');
+    input.placeholder = text ? 'Error: ' + text : delHint;
+    input.classList.toggle('err', !!text);
+  }
+  $('delTo').addEventListener('input', () => delError(''));
+
   $('delForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const to = $('delTo').value.trim();
@@ -4265,8 +4327,8 @@
     $('delSend').disabled = true;
     if (await prints.gate()) {
       const { data, error } = await sb.rpc('delegation_invite', { p_to: to });
-      toast(error ? error.message : data);
-      if (!error && !data) $('delTo').value = '';
+      $('delTo').value = '';
+      delError(error ? 'Request failed' : data);
       await loadActivity();
     }
     $('delSend').disabled = false;
@@ -4295,6 +4357,7 @@
     delSig = null;
     $('delList').replaceChildren();
     $('delTo').value = '';
+    delError('');
     feedAt = 0;
     activityReady = false;
     notesSig = null;

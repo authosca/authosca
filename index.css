@@ -631,6 +631,16 @@ div.row { cursor: default; }
 #cardView .chips { justify-content: center; margin-bottom: 16px; }
 #cardView > .in, #cardView > .map { margin-bottom: 12px; }
 #cardView .dev-title { text-align: center; }
+.in.err { box-shadow: 0 0 0 1.5px var(--white-3) inset; }
+.in.err::placeholder { color: var(--text); }
+.cal-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-bar p { margin: 0; font-weight: 500; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.cal span { display: grid; align-content: center; min-height: 48px; border-radius: 12px; background: var(--surface); }
+.cal small { font-size: 0.6875rem; color: var(--muted); }
+.cal b { min-height: 1.4em; font-size: 0.8125rem; }
+.cal .cal-head { min-height: 24px; background: none; font-size: 0.75rem; color: var(--muted); }
+.cal .cal-today { box-shadow: 0 0 0 1.5px var(--white-3) inset; }
 .rule input { flex: 0 1 10em; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; text-align: right; -moz-appearance: textfield; }
 .rule input::-webkit-inner-spin-button { display: none; }
 .map-ring { position: absolute; left: 50%; top: 50%; aspect-ratio: 1; translate: -50% -50%; border: 2px solid #2563eb; border-radius: 50%; background: rgba(37, 99, 235, 0.14); pointer-events: none; }
