@@ -3236,11 +3236,6 @@
       privacy: ['never'],
       security: ['auto_off', 'lock', 'delegate'],
     };
-    const PRESETS = [
-      ['School', 'Weekdays 7 to 5, 10 a day', { days: [1, 2, 3, 4, 5], from: '07:00', to: '17:00', day: 10 }],
-      ['Work', 'Weekdays 8 to 6, 20 a day', { days: [1, 2, 3, 4, 5], from: '08:00', to: '18:00', day: 20 }],
-      ['Travel', 'Off after use, no new apps', { auto_off: true, lock: 3, new_apps: true }],
-    ];
     const rule = () => (rules && rules.rules) || {};
     const without = (keys) => Object.fromEntries(Object.entries(rule()).filter(([k]) => !keys.includes(k)));
     const distance = (m) => (m < 1000 ? m + ' m' : m / 1000 + ' km');
@@ -3345,25 +3340,26 @@
         if (rules === false) box.append(el('p', 'set-msg', "Couldn't load your rules. Go back and try again."));
         return;
       }
-      box.append(el('p', 'set-msg', 'Used ' + ['today', 'week', 'month'].map((k, i) => {
-        const max = r[['day', 'week', 'month'][i]];
-        return rules[k] + (max ? ' of ' + max : '') + ['\u00a0today', ' this week', ' this month'][i];
-      }).join(' \u00b7 ')));
-      box.append(el('p', 'dev-title', 'Presets'));
-      const msg = el('p', 'set-msg err');
-      msg.setAttribute('role', 'alert');
-      msg.hidden = true;
-      box.append(group(PRESETS.map(([name, about, preset]) => row('row opt', name, about, () => {
-        if (window.confirm('Apply ' + name + '? It replaces your limits, schedule, security and new app rules.')) {
-          saveRules({ ...without([...RULES.limits, ...RULES.schedule, ...RULES.security, 'new_apps']), ...preset }, msg);
-        }
-      }))), msg);
       if (Object.keys(without(['tz'])).length) {
+        const msg = el('p', 'set-msg err');
+        msg.setAttribute('role', 'alert');
+        msg.hidden = true;
         const b = el('button', 'link-btn', 'Remove all rules');
         b.type = 'button';
         b.addEventListener('click', () => { if (window.confirm('Remove all rules?')) saveRules({}, msg); });
-        box.append(b);
+        box.append(b, msg);
       }
+    }
+
+    function status() {
+      head('Status', 'How often your card has been used.');
+      if (!rules) return view.append(el('p', 'set-msg', rules === false ? "Couldn't load your status. Go back and try again." : 'Loading\u2026'));
+      const r = rule();
+      view.append(group([['Today', 'today', 'day'], ['This week', 'week', 'week'], ['This month', 'month', 'month']].map(([name, key, max]) => {
+        const line = el('div', 'row opt');
+        line.append(el('span', null, name), el('span', 'row-val', rules[key] + (r[max] ? ' of ' + r[max] : '')));
+        return line;
+      })));
     }
 
     function limits() {
@@ -3629,7 +3625,7 @@
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
       const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
-        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order],
+        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order], page === 'status' && rules,
         page in RULES && [rules && rules.rules, rules === false, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
       if (!force && next === sig) return;
       sig = next;
@@ -3643,7 +3639,8 @@
           b.disabled = rotation === null;
           return b;
         })));
-      } else if (page === 'tracking') {
+      } else if (page === 'status') status();
+      else if (page === 'tracking') {
         head('Tracking', 'Where your devices were last seen.');
         locate();
       } else if (page in RULES) customize();
@@ -3675,6 +3672,7 @@
     document.querySelectorAll('#cardList [data-rule]').forEach((b) => b.addEventListener('click', () => open(b.dataset.rule)));
     $('rotationBtn').addEventListener('click', () => open('rotation'));
     $('trackingBtn').addEventListener('click', () => open('tracking'));
+    $('statusBtn').addEventListener('click', () => open('status'));
     $('recognizerBtn').addEventListener('click', () => {
       open('recognizer');
       prints.refresh().then(() => paint());
