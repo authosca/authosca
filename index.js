@@ -2522,7 +2522,6 @@
     ['Personalize', '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'],
     ['Notifications', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0"/>'],
     ['Protection', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/>'],
-    ['Schedules', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>'],
     ['Community', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>'],
     ['Organization', '<circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.8 7.2 6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9"/>'],
     ['Laboratory', '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9"/>'],
@@ -3229,7 +3228,6 @@
     }
 
     const RULES = {
-      custom: [],
       limits: ['day', 'week', 'month', 'app_day', 'gap'],
       schedule: ['days', 'from', 'to', 'pause', 'expires'],
       places: ['places'],
@@ -3331,22 +3329,31 @@
       return made;
     }
 
-    function hub() {
-      head('Customize', 'Rules for how your Authcard works, checked on every approval.');
+    let listed;
+    function paintRules() {
       const r = rule();
-      view.append(el('p', 'set-msg', 'Used ' + ['today', 'week', 'month'].map((k, i) => {
+      document.querySelectorAll('#cardList [data-rule]').forEach((b) => {
+        b.disabled = !rules;
+        b.lastElementChild.textContent = rules ? (RULES[b.dataset.rule].some((k) => k in r) ? 'On' : 'Off') : '';
+      });
+      const next = JSON.stringify(rules);
+      if (next === listed) return;
+      listed = next;
+      const box = $('cardRules');
+      box.replaceChildren();
+      if (!rules) {
+        if (rules === false) box.append(el('p', 'set-msg', "Couldn't load your rules. Go back and try again."));
+        return;
+      }
+      box.append(el('p', 'set-msg', 'Used ' + ['today', 'week', 'month'].map((k, i) => {
         const max = r[['day', 'week', 'month'][i]];
         return rules[k] + (max ? ' of ' + max : '') + ['\u00a0today', ' this week', ' this month'][i];
       }).join(' \u00b7 ')));
-      view.append(group([['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps'], ['privacy', 'Privacy'], ['security', 'Security']].map(([key, name]) => {
-        const on = RULES[key].some((k) => k in r);
-        return row('row', name, on ? 'On' : 'Off', () => open(key));
-      })));
-      label('Presets');
+      box.append(el('p', 'dev-title', 'Presets'));
       const msg = el('p', 'set-msg err');
       msg.setAttribute('role', 'alert');
       msg.hidden = true;
-      view.append(group(PRESETS.map(([name, about, preset]) => row('row opt', name, about, () => {
+      box.append(group(PRESETS.map(([name, about, preset]) => row('row opt', name, about, () => {
         if (window.confirm('Apply ' + name + '? It replaces your limits, schedule, security and new app rules.')) {
           saveRules({ ...without([...RULES.limits, ...RULES.schedule, ...RULES.security, 'new_apps']), ...preset }, msg);
         }
@@ -3355,7 +3362,7 @@
         const b = el('button', 'link-btn', 'Remove all rules');
         b.type = 'button';
         b.addEventListener('click', () => { if (window.confirm('Remove all rules?')) saveRules({}, msg); });
-        view.append(b);
+        box.append(b);
       }
     }
 
@@ -3607,9 +3614,8 @@
     }
 
     function customize() {
-      if (!rules) return head('Customize', rules === false ? "Couldn't load your rules. Go back and try again." : 'Loading\u2026');
-      if (page === 'custom') hub();
-      else if (page === 'limits') limits();
+      if (!rules) return head('Rules', rules === false ? "Couldn't load your rules. Go back and try again." : 'Loading\u2026');
+      if (page === 'limits') limits();
       else if (page === 'schedule') schedule();
       else if (page === 'places') places();
       else if (page === 'place') addPlace();
@@ -3619,11 +3625,12 @@
     }
 
     function paint(force) {
+      paintRules();
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
       const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
         page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order],
-        page in RULES && [rules && rules.rules, rules === false, page === 'custom' && rules, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
+        page in RULES && [rules && rules.rules, rules === false, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
       if (!force && next === sig) return;
       sig = next;
       seq++;
@@ -3665,7 +3672,7 @@
     }
 
     $('deliveryBtn').addEventListener('click', () => open('delivery'));
-    $('customizeBtn').addEventListener('click', () => open('custom'));
+    document.querySelectorAll('#cardList [data-rule]').forEach((b) => b.addEventListener('click', () => open(b.dataset.rule)));
     $('rotationBtn').addEventListener('click', () => open('rotation'));
     $('trackingBtn').addEventListener('click', () => open('tracking'));
     $('recognizerBtn').addEventListener('click', () => {
