@@ -13,6 +13,84 @@
 
   window.AUTHOSCA.sb = sb;
 
+  const AuthoscaCard = (() => {
+    const W = 1004;
+    const H = 638;
+    const COLORS = {
+      light: { bg: '#f3f2f0', big: '#414443', small: '#1b1f1e', side: '#e7e5e2', base: '#cecbcb', edge: '#1b1f1e', line: '#3c4140', dash: '#3c4140', text: '#f3f2f0', mark: '#1b1f1e', tile: '#f3f2f0', code: '#1b1f1e' },
+      dark: { bg: '#101211', big: '#ebebeb', small: '#cecbcb', side: '#242827', base: '#2d3231', edge: '#cecbcb', line: '#cecbcb', dash: '#a19e9d', text: '#101211', mark: '#ebebeb', tile: '#ebebeb', code: '#101211' },
+    };
+    const LOGO = 'M394.7 373.1l5.5 10.3 6.1 9 6.3 7.8 7.2 7.5 5.8 5.2 6 4.9 11.3 7.5 11.9 6.1 8.8 3.5 8.1 2.7 15 3.2 7.2 0.9 15.5 0.4 5.5-0.3 8.5-1 17.9-4 5.8-2 10-4.1 9.3-4.9 4.8-2.9 7.1-4.8 7.1-5.8 4.4-4 7.6-7.9 4.5-5.3 6-8.3 7.9-13.9 0.1-1.3-5.7-12-1.1-0.8-47.5 0.1-1.2-0.5-0.6-2.6-1.2-2.1-1.5-1.9-2.7-2.4-5.3-3.2-6.9-3-10.1-2.8-13-2.1-10.7-0.6-6.6 0-9.4 0.5-7.5 1-11 2.2-8.1 2.7-7.2 3.5-3.8 2.6-3.4 3.7-1.1 2.3-0.4 2.1-0.8 0.6-47.5-0.1-1.3 1.4-3.4 7.9-2 3.7zM394.7 264.9l0.4 1.8 13.7 29.2 3 7.8 2.1 9.2 0.3 8.8-0.4 4.7 0.4 0.3 8.4-3.4 14.2-4.2 8-1.9 16.9-3 14.9-1.9 18.1-1.1 20.9 0 15.3 0.9 9.7 1 24.8 4.1 7.9 1.9 13.9 4.1 9.4 3.6 0.3-0.7-0.6-5 0.1-5.5 0.8-6 1.7-6.8 2-4.9 15-31.2-0.2-1.8-6.9-12.1-4.9-7-5.5-6.9-3.6-4-8.5-8.2-7-5.8-8-5.6-12.4-6.9-9.7-4.2-5.8-2-15.2-4-10.8-1.5-7.3-0.5-10 0-6 0.4-7.4 0.8-9.6 1.9-10.3 2.9-5.7 2-9.5 4.1-10.9 6-9.9 6.8-6.9 5.6-11.2 11.2-5.6 6.9-5.8 8.3z';
+    const NAME = 'M794.4 499.2l-3.8-0.1-1.7 0.3-1.3 0.8-1.4 1.4-0.3 0.8-0.5 0.4-0.6-0.6 0.1-2.5-0.5-0.6-5.8 0-0.4 0.2-0.1 26.1 0.2 0.4 6.5 0 0.1-13 0.5-3.1 0.8-1.9 2.2-2 2-0.5 0.9 0 1.5 0.5 0.9 0 0.5-0.4 1-5.1-0.1-0.7zM636.7 499.2l-0.4 0.5 0.1 17.7 0.7 3.8 1.2 2.4 1.3 1.1 1.8 1.1 4.4 0.8 3.3-0.8 1.5-0.7 1.8-1.8 0.7-1.1 0.5-0.3 0.5 0.5-0.2 2.9 0.3 0.5 5.7 0.1 0.7-0.2 0-26.4-0.7-0.2-5.6 0-0.6 0.3 0 13.9-0.6 3.5-1 1.9-1.5 1.1-3.2 0.9-2.6-1-0.9-1-0.5-1.6 0-17.5-0.7-0.5zM748.3 503.3l0.1 0.6 1 1.5 1.8 2 0.7-0.1 3.3-2.4 2.9-0.8 1.7-0.2 1.5 0.4 1.3 0.6 0.6 0.9 0 1.8-1.3 1.3-2.5 0.9-3.8 0.5-2.8 0.9-2.2 1.2-2.2 2-0.8 3.2 0.1 2.5 0.5 2.1 2.1 2.5 1.4 1 3.7 0.9 2.4-0.2 2.6-0.7 2.3-1.9 0.7-1.2 0.4 0 1.9 2.2 1.9 1 4 0.1 1.1-0.2 0.7-0.5 0.3-1.3-0.6-3.2-0.4-0.4-1.4 0-0.5-0.2-0.9-1.2-0.1-13.2-1-3.3-1.7-2.1-1.9-1.1-4.8-0.8-3.8 0.3-2.8 0.7-3.5 1.9zM762.9 512.9l0.5 0.7-0.2 4-1 1.8-2 1.7-3.6 0.1-0.5-0.3-1.2-1.1-0.5-1.6 0-1 0.7-1.6 0.7-0.7 1.8-0.7 2.5-0.5 1.8-0.8zM732.8 498.4l-4.1 0.8-2 0.9-1.8 1.1-1.6 1.5-2 2.9-0.9 2.5-0.3 2.8 0 3.5 0.2 2.7 0.8 1.3 0.1 0.9 2 3 1.5 1.5 3.1 1.9 2 0.6 4.1 0.3 4.3-0.8 2.1-1.1 3.3-3.3 0.8-2 0-0.7-0.2-0.4-1.3-0.5-2.5-1.6-0.8-0.1-0.5 0.3-1 2-2.2 1.8-1.7 0.5-1.1 0-2.9-0.8-1.8-1.6-1.2-3.4-0.3-3.3 0.3-2.2 1.1-2.6 1.9-1.7 2.6-0.8 1.3 0 2.5 0.8 2.5 2.7 0.6 0.1 3.4-2.2 0.8-0.9 0.2-0.5-1.3-2.1-2.4-2.1-2.2-0.9zM670.9 493.3l-1 0.4-0.6 0.9 0.1 3.8-0.7 0.7-2.9 0-0.6 0.5 0 4 0.2 0.7 0.4 0.3 2.8 0 0.6 0.5 0.2 0.6-0.1 11.2 0.8 4.4 1.3 2.5 1 1 1.7 1 3.7 0.8 2.8 0 2.3-0.8 1.8-1 0.2-0.5-1.5-4.4-1-0.3-1.1 0.6-2.6 0.1-1-0.4-1.1-1.5-0.3-1.2 0-11.9 0.5-0.6 6.8-0.1 0.3-0.7 0-4.5-0.3-0.3-6.9-0.2-0.5-0.6 0.1-5-0.6-0.7-2 0.5zM611.2 490.2l-0.9 1.4-0.4 1.7-1.7 4.4-0.1 1.1-0.7 1.1-8.7 25.7 0.6 0.3 6.5-0.1 1.9-4.7 0.5-2.2 1.1-1 12.4 0 1 0.8 0.6 2.5 0.8 1.5 0.2 1.5 0.9 1.6 7.1 0 0.1-0.6-0.5-0.8-0.2-1.5-1.6-4-0.5-2.1-0.5-0.7-1.3-4.4-0.7-1.5-0.3-1.4-0.7-1.5-0.3-1.4-0.7-1.5-0.4-1.7-0.6-1.1-0.4-1.8-0.6-1.1-0.4-1.8-0.6-1.1-1.7-5.2-0.7-0.5zM615.4 497.7l0.7 0.5 1.1 4.2 1.9 5.2 0.2 1.5 0.9 1.8 0 0.7-0.5 0.5-8.4 0-0.6-0.7 4-12.1 0.1-1zM823.6 487.2l-6.3-0.1-0.5 0.5 0 14.2-0.7 0-1.8-1.6-2-1.1-1.9-0.5-2.1-0.2-3.6 0.8-2 0.9-2.5 2.3-0.9 1.4-1.1 2.8-0.9 6.1 0.4 3.7 0.6 2.7 0.9 2 1.2 1.8 2.2 2 1.2 0.8 2.6 0.7 3.9 0 3-1 2.9-2.7 0.4 0 0.3 0.5-0.1 2.2 0.5 0.5 5.9 0 0.5-0.2 0.1-38.1zM810.2 504.3l3.2 0.6 1.7 1.5 1.1 2 0.7 3.9-0.3 3-0.5 1.8-0.8 1.3-1.6 1.5-2.8 0.8-3.1-0.6-1.7-1.4-1.2-2.4-0.3-3.2 0.2-4 1.3-2.8 1.7-1.4zM689.9 487.2l-0.3 0.4 0 37.8 0.7 0.5 5.6 0 0.7-0.3 0-14 0.2-2.7 1.3-2.5 1.6-1.3 2.6-0.8 1 0 2.1 0.6 1.7 2.3 0.1 18.4 0.5 0.3 6.1-0.1 0.4-0.5-0.1-17-0.4-3.6-1.3-2.8-1.1-1.3-2.2-1.4-4.7-0.8-3.6 0.8-2.1 1.4-1 1.3-0.6 0.2-0.5-0.7 0.1-13.7-0.8-0.6z';
+    const SUB = 'M808.6 546.1l-0.5 0.7 0 0.5 0.3 0.5 0.5 0 1.5-1 1.9-0.2 1.1 0.2 0.5 0.4 0.2 1.2-0.7 0.7-1.1 0.3-1.2 0-2.2 0.9-1 1-0.3 0.9 0 1.1 0.8 1.9 1.4 0.7 2.3 0 1.8-0.8 0.7 0 1.1 0.8 1.4-0.1 0.2-0.6-1.2-1-0.3-0.6 0-6.2-0.4-1-1-1-1.1-0.3-2.4 0-1.3 0.3zM813.9 550.8l0.3 0.5 0 1-0.3 0.9-0.5 0.6-1.5 0.8-0.7 0.1-0.8-0.3-1-0.8-0.1-1.2 0.9-1 1-0.3 1.2-0.2 0.8-0.3zM799.9 545.2l-1.7 1-1.3 1.6-0.6 2.4 0.3 1.9 0.8 2 1.8 1.6 0.5 0.2 3.5-0.1 1.1-0.6 1.3-1.5 0-0.5-0.7-0.5-0.5 0-1 1.2-1.2 0.5-1.4-0.1-1.4-0.5-1.1-1.6-0.2-1.3 0.1-1.6 0.9-1.7 0.8-0.7 1.8-0.3 1.9 0.5 0.5 0.6 0.5 0.2 0.7-0.3 0-0.7-0.6-0.8-1.5-0.9zM787.9 545.3l-1 0.9-0.6 1.2 0 0.9 0.6 1.3 0.8 0.7 1 0.5 0.7 0 1.9 0.5 1.1 1 0.2 0.6-0.3 0.7-1.1 0.8-2.4-0.1-1.6-1.1-0.9 0.2-0.1 1 1.5 1.3 0.9 0.2 2.7 0 1-0.2 0.9-0.5 0.7-0.9 0.3-0.9 0-1.2-0.3-0.8-1.8-1.3-1.4-0.3-2.1-1-0.5-0.6 0-0.9 0.3-0.4 1.7-0.6 0.7 0 1.5 0.9 0.8 0 0.5-0.3 0.1-0.6-1.4-1-1-0.2-2.6 0zM777.1 545.3l-1.5 0.9-1.4 1.9-0.3 2.1 0.3 2.7 0.9 1.4 1.6 1.5 4.5 0 1.7-1.6 0.9-1.6 0.1-3.5-0.2-1-1.4-1.9-1.7-1-2.8-0.1zM777.6 546.8l2.7 0 1.1 0.9 0.7 1 0 3.6-0.7 1-1.1 0.9-2.7 0-0.8-0.5-0.9-1.1-0.2-1.5 0.2-2.7 0.7-0.8zM741.7 545.2l-0.4 0.4 0.1 7.7 0.8 1.5 1.6 1.1 2.4 0 1.4-0.7 0.7 0 0.9 0.7 0.7-0.1 0.3-0.2-0.1-10.3-0.4-0.2-0.6 0-0.7 0.5 0.2 4.8-0.3 2-0.4 1-1.6 1.2-1.1 0.1-0.9-0.4-1-1.1-0.2-0.8 0-7-0.4-0.3zM720.3 545.1l-0.9 0-0.3 0.2-0.8 1.5-0.4 1.5-0.7 1.4-0.4 1.5-1 1.5-0.4 0-0.3-0.4-0.3-1.4-0.5-0.7-1.7-4.8-0.7-0.3-0.7 0-0.5 0.3 4.1 10.4-0.7 1.9-0.5 0.5-2.9 0.4-0.4 0.5 0.3 0.7 3.2 0 1.3-1 0.7-1 1-2.4 0.3-1.1 0.6-1 0.4-1.5 0.7-1.4 0.4-1.5 0.5-0.7 0.4-1.5 0.6-0.9 0-0.4zM672.9 545.1l-1.8 1-1.2 1.2-0.7 2 0 2.9 1 2 1.4 1.4 0.8 0.3 3.8 0 1.7-1.2 0.3-0.6-0.3-0.9-0.7 0-0.8 0.7-1.1 0.5-2.6-0.2-0.6-0.4-0.9-1-0.1-1.1 0.5-0.5 6.5 0 0.6-0.8-0.1-1.6-0.9-2.2-1.5-1.3-0.8-0.2zM670.9 549.1l1.3-2 1.5-0.8 0.7 0 1 0.4 0.9 0.9 0.6 1.2 0 0.8-0.6 0.5-4.7 0-0.7-0.5zM667.2 545.1l-2.1 0.1-1.5 1-0.9-1.1-0.6 0-0.5 0.3 0 10.2 0.5 0.3 0.7 0 0.5-0.5 0-5.8 0.6-2 0.5-0.5 1-0.4 2-0.1 0.4-0.8-0.1-0.4zM652.8 545.2l-1.5 0.9-1 1-0.4 0.7-0.6 2.6 0.3 2 1 1.9 1.7 1.5 4.4 0 1.6-1.4 0.1-0.8-0.3-0.4-0.8 0-0.6 0.7-1.3 0.5-2.3-0.2-0.7-0.3-0.6-0.6-0.5-1 0-0.6 0.4-0.4 6.7-0.1 0.5-1-0.3-2.4-0.8-1.4-1.6-1.2zM651.2 549.2l0.7-1.6 0.7-0.7 1.2-0.6 1.4 0.1 1.5 1.3 0.5 1.2-0.1 0.8-0.7 0.4-4 0-0.7-0.2zM633.6 545.3l-0.2 0.4 0.5 1.1 1.3 6 1 3 1.5 0.1 0.6-0.5 0.5-1.3 0.3-1.7 0.6-1.5 0.2-2 0.5-0.7 0.7 0.6 0.2 1.3 0.6 1.5 0.3 1.6 0.9 2.4 0.3 0.3 1.3 0 0.7-0.5 0.7-3.2 0.7-2.3 0.3-2 0.7-1.8 0-0.7-0.2-0.2-0.9-0.1-0.6 0.5-0.2 1.3-0.7 2.5-0.3 2.3-0.5 1.1-0.7-0.5-0.5-1-0.5-2.6-0.8-1.8-0.1-1.3-0.7-0.5-1.2 0.1-0.5 0.6-0.5 2.5-0.7 2.1-0.3 1.9-0.3 0.8-0.3 0-0.4-0.5-0.5-1.3-0.5-2-0.1-1.5-0.7-2.5-0.4-0.2-0.8 0zM624.8 545.2l-2 1.2-0.9 1.3-0.3 0.9-0.3 1.6 0.3 2.2 1 1.9 1.5 1.4 0.6 0.2 3.6 0 0.9-0.5 1.7-2 0.7-2.2-0.3-2.6-1-1.9-1.9-1.4-1-0.2zM625.7 546.7l1.6 0 1 0.4 0.8 0.7 0.5 1.1 0.1 2.5-0.3 1-0.3 0.8-0.8 0.7-1 0.4-1.7 0-1-0.4-0.7-0.6-0.6-1.2-0.1-2.5 0.2-1 1.2-1.5zM755.2 542.6l-0.6 0.8 0 1.2-1.9 0.8 0.2 0.7 1.3 0.3 0.4 0.7 0 6.2 0.5 1.5 1 1 2.8 0.1 0.9-0.6 0-0.9-0.2-0.2-1.2 0.2-1.1-0.1-0.7-0.6-0.3-0.5-0.1-5.8 0.1-0.7 0.3-0.3 2.5-0.1 0.6-0.4 0.1-0.5-0.4-0.3-2 0-1-0.3-0.2-0.4-0.1-1.6-0.3-0.2zM732.4 542.1l-0.5 0.3-0.6 1.3-0.4 1.6-0.7 1.5-0.3 1.4-0.7 1.5-0.4 1.6-0.4 0.5-0.6 2.3-0.6 1 0 0.5 0.4 0.3 1 0 0.5-0.5 1-2.7 0.3-0.4 4.9-0.1 1.1 0.7 0.7 1.4 0.1 1 0.7 0.6 0.9 0 0.4-0.2 0-0.6-1.1-2.7-0.4-1.6-0.8-1.5-0.2-1.4-0.5-0.7-0.4-1.6-0.7-1.5-0.3-1.4-0.2-0.4-0.7-0.2zM733.6 544.4l0.3 0.5 0.4 2.2 0.8 1.5 0.5 2-1 0.5-3.2 0-0.6-0.5 0-0.4 1-2.1 0.6-2.4 0.5-0.9zM617.3 542.3l-1.2-0.2-5.7 0-0.5 0.3 0 13.2 0.4 0.3 0.9 0 0.6-0.6-0.1-4.1 0.4-0.8 0.6-0.2 3.5 0.1 0.9-0.2 0.8-0.5 1.7-1.9 0.2-0.5-0.1-2.4-0.9-1.5zM611.9 543.9l0.5-0.3 2.7 0 1.7 0.5 1.1 1.3-0.1 2-1.2 1.2-1 0.3-3.2 0.2-0.7-0.5 0-4.2zM762.6 541.2l-0.4 0.5 0.1 13.9 0.5 0.3 0.8 0 0.3-0.3 0-5.4 0.3-1.6 0.7-1.3 1.7-0.6 1.6 0 1.1 0.9 0.3 0.8 0 7.2 0.5 0.3 1-0.1 0.2-0.4 0-6.2-0.2-1.8-0.4-1-1.3-1.1-0.8-0.2-1.9 0-1 0.3-1 0.9-0.4 0-0.4-0.5 0-4.4-0.3-0.3zM699.6 541.1l-0.5 0.5 0 13.8 0.5 0.5 0.7 0 1.3-1 1.1 0.9 3.4 0.1 1.8-1.6 0.8-1.2 0.2-1.3 0-2.5-0.3-1.6-0.8-1.4-1.6-1.1-3.1 0-0.4 0.1-1 1-0.5 0-0.4-0.5 0-4.4-0.5-0.3zM703.4 546.7l1.5 0 0.9 0.4 1 1.1 0.4 1.4 0 2-0.5 1.7-1.1 1-1 0.4-0.9 0-1.1-0.4-1.2-1-0.5-1-0.1-2.6 0.3-1.3 1-1.2zM690.1 541.1l-0.8 0-0.4 0.3 0 4.4-0.2 0.4-0.5 0-0.8-0.6-1.2-0.5-2.4 0.1-1.2 0.7-1.5 1.9-0.4 1.9 0 1.7 0.4 1.8 1.3 2 1.2 0.7 2.7 0 0.9-0.2 0.9-0.6 0.5 0 0.7 0.8 0.8 0 0.6-0.5 0-13.8zM684.7 546.7l1.6 0 1.1 0.4 1.2 1.5 0.3 1.5-0.2 2.1-0.6 1.4-0.4 0.3-1.6 0.8-1 0-1.7-0.8-0.5-0.6-0.5-2.1 0-1.4 0.4-1.5 1-1.2z';
+
+    function qr(text) {
+      if (!text || typeof window.qrcode !== 'function') return null;
+      const code = window.qrcode(0, 'L');
+      code.addData(text, 'Alphanumeric');
+      code.make();
+      const n = code.getModuleCount();
+      let d = '';
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++)
+          if (code.isDark(r, c)) d += 'M' + c + ' ' + r + 'h1v1h-1z';
+      return { d, n };
+    }
+
+    const rect = (x, y, w, h, fill, more) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + fill + '"' + (more || '') + '/>';
+    const line = (c, width) => ' stroke="' + c + '" stroke-width="' + width + '"';
+    const path = (d, fill, more) => '<path d="' + d + '" fill="' + fill + '" fill-rule="evenodd"' + (more || '') + '/>';
+    const frame = (c, body) => '<clipPath id="cardClip"><rect width="' + W + '" height="' + H + '" rx="37"/></clipPath><g clip-path="url(#cardClip)">' +
+      rect(0, 0, W, H, c.bg) + rect(1, 1, W - 2, H - 2, 'none', ' rx="36"' + line(c.edge, 2)) + body + '</g>';
+
+    function front(c, text) {
+      const code = qr(text);
+      const size = code && 215 / (code.n + 4);
+      return frame(c,
+        '<circle cx="738.6" cy="497.3" r="348.6" fill="' + c.big + '"/><circle cx="358.3" cy="573.6" r="169.1" fill="' + c.small + '"/>' +
+        rect(1, 1, 318, 318, c.bg, line(c.edge, 2)) +
+        rect(1, 1, 58, 270.7, c.side, line(c.line, 2)) +
+        rect(1, 271.7, 318, 47.3, c.base, line(c.line, 2)) +
+        rect(70, 22, 238, 238.3, 'none', line(c.dash, 2) + ' stroke-dasharray="6 8.7"') +
+        rect(81.7, 34.3, 215, 214.7, code ? c.tile : c.bg, line(c.line, 2)) +
+        (code ? path(code.d, c.code, ' shape-rendering="crispEdges" transform="translate(' + (81.7 + size * 2) + ' ' + (34.3 + size * 2) + ') scale(' + size + ')"') : '') +
+        path(NAME, c.text) + path(SUB, c.text) + path(LOGO, c.text, ' transform="translate(693.0 395.0) scale(0.3879)"'));
+    }
+
+    const back = (c) => frame(c, path(LOGO, c.mark));
+    const svg = (body, w, h) => '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' + body + '</svg>';
+    const faces = (theme, text) => {
+      const c = COLORS[theme] || COLORS.dark;
+      return [svg(front(c, text), W, H), svg(back(c).replace(/cardClip/g, 'backClip'), W, H)];
+    };
+
+    async function save(theme, text) {
+      const canvas = document.createElement('canvas');
+      canvas.width = W * 2;
+      canvas.height = (H * 2 + 40) * 2;
+      const ctx = canvas.getContext('2d');
+      const images = await Promise.all(faces(theme, text).map(async (markup) => {
+        const img = new Image();
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+        await img.decode();
+        return img;
+      }));
+      images.forEach((img, i) => ctx.drawImage(img, 0, i * (H + 40) * 2, W * 2, H * 2));
+      const blob = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+      if (!blob) throw new Error('export');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'authcard-' + theme + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    return { qr, faces, save };
+  })();
+
   const body = document.body;
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -2896,6 +2974,8 @@
     let sig = '';
     let seq = 0;
     let busy = false;
+    let order;
+    let sending = false;
 
     const row = (cls, text, value, run) => {
       const b = el('button', cls);
@@ -2926,11 +3006,142 @@
     async function load() {
       if (!sb || !user) return;
       const uid = user.id;
-      const { data, error } = await sb.rpc('card_rotation');
-      if (error || !user || user.id !== uid) return;
-      rotation = data;
+      const [turning, ordered] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order')]);
+      if (!user || user.id !== uid) return;
+      if (!turning.error) rotation = turning.data;
+      if (!ordered.error) order = ordered.data;
       paintValue();
       paint();
+    }
+
+    const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+    function preview() {
+      const b = el('button', 'flip');
+      b.type = 'button';
+      b.setAttribute('aria-label', 'Flip card');
+      b.setAttribute('aria-pressed', 'false');
+      const turner = el('span');
+      AuthoscaCard.faces(theme(), cardId).forEach((markup) => {
+        const face = el('span');
+        face.innerHTML = markup;
+        turner.append(face);
+      });
+      b.append(turner);
+      b.addEventListener('click', () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')));
+      view.append(b);
+    }
+
+    function message() {
+      const p = el('p', 'set-msg err');
+      p.setAttribute('role', 'alert');
+      p.hidden = true;
+      view.append(p);
+      return p;
+    }
+
+    function delivery() {
+      head('Delivery', 'How would you like your Authcard?');
+      const choice = (name, about, to) => {
+        const b = el('button', 'row duo');
+        b.type = 'button';
+        const text = el('span');
+        text.append(el('span', null, name), el('span', 'siv-desc', about));
+        b.append(text);
+        b.addEventListener('click', () => open(to));
+        return b;
+      };
+      view.append(group([
+        choice('Digital', 'Ready now. See both sides and save it to this device.', 'digital'),
+        choice('Physical', order ? 'Pre-ordered. Arrives April to May 2027.' : 'Free pre-order. Arrives April to May 2027.', 'physical'),
+      ]));
+    }
+
+    function digital() {
+      const title = 'Digital card';
+      if (!cardId || rotation === null) return head(title, 'Loading\u2026');
+      head(title, rotation ? 'Tap the card to flip it. Rotation is on, so a saved image stops working after one use.' : 'Tap the card to flip it. Keep a saved image private.');
+      preview();
+      const b = el('button', 'btn btn-primary', 'Save card');
+      b.type = 'button';
+      view.append(b);
+      const msg = message();
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        note(msg, '');
+        try {
+          if (await prints.gate()) {
+            await AuthoscaCard.save(theme(), cardId);
+            sb.rpc('card_saved').then(() => {}, () => {});
+          }
+        } catch (_) {
+          note(msg, "Couldn't save the card. Try again.");
+        }
+        b.disabled = false;
+      });
+    }
+
+    function physical() {
+      const title = 'Physical card';
+      if (!cardId || order === undefined) return head(title, 'Loading\u2026');
+      head(title, (order ? 'You are on the pre-order list.' : 'Free pre-order.') + ' Cards arrive April to May 2027, in the light or dark color you are using when you save.');
+      preview();
+      if (order && order.status !== 'preordered') return view.append(el('p', 'set-msg', 'Your order is ' + order.status + '.'));
+      const form = el('form');
+      form.noValidate = true;
+      const field = (tag, label, max, value) => {
+        const input = el(tag, 'in');
+        input.placeholder = label;
+        input.setAttribute('aria-label', label);
+        input.maxLength = max;
+        input.value = value || '';
+        form.append(input);
+        return input;
+      };
+      const saved = order || {};
+      const name = field('input', 'Full name', 80, saved.name || (profile && profile.legal_name));
+      const phone = field('input', 'Phone, like +63 917 123 4567', 24, saved.phone || (account && account.phone));
+      phone.type = 'tel';
+      const address = field('textarea', 'Complete shipping address', 200, saved.address || (account && account.home && account.home.line));
+      const actions = el('div', 'ask-actions');
+      const send = el('button', 'btn btn-primary', order ? 'Update pre-order' : 'Pre-order');
+      send.type = 'submit';
+      actions.append(send);
+      let cancel = null;
+      if (order) {
+        cancel = el('button', 'ask-clear');
+        cancel.type = 'button';
+        cancel.setAttribute('aria-label', 'Cancel pre-order');
+        cancel.title = 'Cancel pre-order';
+        cancel.innerHTML = $('fingerDelete').innerHTML;
+        actions.append(cancel);
+      }
+      form.append(actions);
+      view.append(form);
+      const msg = message();
+      const run = async (rpcName, args) => {
+        if (sending || !user) return;
+        const uid = user.id;
+        sending = true;
+        send.disabled = true;
+        note(msg, '');
+        const { data, error } = await sb.rpc(rpcName, args);
+        sending = false;
+        if (!user || user.id !== uid) return;
+        send.disabled = false;
+        if (error) return note(msg, error.message);
+        order = data || null;
+        paint(true);
+        $('authcardSheet').querySelector('.sheet-body').scrollTop = 0;
+      };
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const lib = window.libphonenumber;
+        const number = lib && lib.parsePhoneNumberFromString(phone.value, 'PH');
+        if (lib && !(number && number.isValid())) return note(msg, 'Enter a valid phone number.');
+        run('card_preorder', { p_theme: theme(), p_name: name.value, p_phone: number ? number.number : phone.value.replace(/[^0-9+]/g, ''), p_address: address.value });
+      });
+      if (cancel) cancel.addEventListener('click', () => { if (window.confirm('Cancel your pre-order?')) run('card_preorder_cancel'); });
     }
 
     async function rotate(on) {
@@ -3008,7 +3219,8 @@
     function paint(force) {
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
-      const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates]]);
+      const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
+        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order]]);
       if (!force && next === sig) return;
       sig = next;
       seq++;
@@ -3024,7 +3236,10 @@
       } else if (page === 'tracking') {
         head('Tracking', 'Where your devices were last seen.');
         locate();
-      } else recognizer(delegates);
+      } else if (page === 'delivery') delivery();
+      else if (page === 'digital') digital();
+      else if (page === 'physical') physical();
+      else recognizer(delegates);
     }
 
     function show(state) {
@@ -3044,6 +3259,7 @@
       show(history.state);
     }
 
+    $('deliveryBtn').addEventListener('click', () => open('delivery'));
     $('rotationBtn').addEventListener('click', () => open('rotation'));
     $('trackingBtn').addEventListener('click', () => open('tracking'));
     $('recognizerBtn').addEventListener('click', () => {
@@ -3058,6 +3274,8 @@
       reset: () => {
         rotation = null;
         busy = false;
+        order = undefined;
+        sending = false;
         paintValue();
         show(null);
       },
@@ -3694,24 +3912,17 @@
   function showQr(text) {
     const box = $('cardQr');
     box.replaceChildren();
-    if (!text || typeof window.qrcode !== 'function') return;
     try {
-      const qr = window.qrcode(0, 'L');
-      qr.addData(text, 'Alphanumeric');
-      qr.make();
-      const n = qr.getModuleCount();
+      const code = AuthoscaCard.qr(text);
+      if (!code) return;
       const q = 3;
-      let d = '';
-      for (let r = 0; r < n; r++)
-        for (let c = 0; c < n; c++)
-          if (qr.isDark(r, c)) d += 'M' + (c + q) + ' ' + (r + q) + 'h1v1h-1z';
       const NS = 'http://www.w3.org/2000/svg';
       const svg = document.createElementNS(NS, 'svg');
-      svg.setAttribute('viewBox', '0 0 ' + (n + q * 2) + ' ' + (n + q * 2));
+      svg.setAttribute('viewBox', -q + ' ' + -q + ' ' + (code.n + q * 2) + ' ' + (code.n + q * 2));
       svg.setAttribute('shape-rendering', 'crispEdges');
       svg.setAttribute('aria-hidden', 'true');
       const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d);
+      p.setAttribute('d', code.d);
       p.setAttribute('fill', '#171b1a');
       svg.appendChild(p);
       box.appendChild(svg);
