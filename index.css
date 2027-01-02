@@ -59,11 +59,6 @@ h1 {
   text-wrap: balance;
 }
 
-@keyframes rise {
-  from { opacity: 0; translate: 0 6px; }
-  to   { opacity: 1; translate: 0 0; }
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -283,7 +278,8 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
 .io-btn { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.9375rem; cursor: pointer; }
 .io-btn:disabled { opacity: 0.5; cursor: default; }
 .io-btn[aria-pressed="true"] { background: var(--white-grad); color: var(--on-fill); }
-.ask { padding: 4px 4px 0; animation: rise 0.18s var(--ease-out); }
+.ask { padding: 4px 4px 0; }
+.ask, #cardList, #infoList, .pz > div:first-child { animation: fade 0.14s ease 0.14s backwards; }
 .ask h3 { text-align: center; margin: 0; font-family: var(--serif); font-size: 1.7rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; color: var(--white); text-wrap: balance; }
 .ask-hint { text-align: center; margin: 8px 0 20px; font-size: 0.8125rem; color: var(--muted); }
 .ask .in:not(textarea) { height: 52px; }
@@ -312,7 +308,7 @@ textarea.in { height: 84px; padding: 12px 14px; resize: none; line-height: 1.45;
   .btn:active { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ask { animation: none; }
+  .ask, #cardList, #infoList, .pz > div:first-child { animation: none; }
 }
 
 

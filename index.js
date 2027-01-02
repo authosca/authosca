@@ -334,6 +334,11 @@
     node.textContent = text || '';
     node.hidden = !text;
   };
+  const refade = (node) => {
+    node.style.animation = 'none';
+    void node.offsetWidth;
+    node.style.animation = '';
+  };
   let toastTimer = null;
   const toast = (text) => {
     if (!text) return;
@@ -1517,6 +1522,7 @@
   }
 
   function openAsk(title, hint) {
+    refade(askView);
     $('askTitle').textContent = title;
     $('askHint').textContent = hint;
     $('editBody').scrollTop = 0;
@@ -3650,6 +3656,7 @@
       view.replaceChildren();
       $('authcardSheet').querySelector('.sheet-body').scrollTop = 0;
       paint();
+      refade(view);
     }
 
     function open(card, id) {
