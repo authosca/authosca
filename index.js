@@ -2976,6 +2976,9 @@
     let busy = false;
     let order;
     let sending = false;
+    let rules = null;
+    let known = null;
+    let saving = false;
 
     const row = (cls, text, value, run) => {
       const b = el('button', cls);
@@ -3006,8 +3009,11 @@
     async function load() {
       if (!sb || !user) return;
       const uid = user.id;
-      const [turning, ordered] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order')]);
+      const [turning, ordered, ruled] = await Promise.all([sb.rpc('card_rotation'), sb.rpc('card_order'), sb.rpc('card_rules_get')]);
       if (!user || user.id !== uid) return;
+      if (!ruled.error) rules = ruled.data;
+      else if (!rules) rules = false;
+      known = null;
       if (!turning.error) rotation = turning.data;
       if (!ordered.error) order = ordered.data;
       paintValue();
@@ -3216,11 +3222,402 @@
       })));
     }
 
+    const RULES = {
+      custom: [],
+      limits: ['day', 'week', 'month', 'app_day', 'gap'],
+      schedule: ['days', 'from', 'to', 'pause', 'expires'],
+      places: ['places'],
+      place: ['places'],
+      apps: ['new_apps', 'only'],
+      privacy: ['never'],
+      security: ['auto_off', 'lock', 'delegate'],
+    };
+    const PRESETS = [
+      ['School', 'Weekdays 7 to 5, 10 a day', { days: [1, 2, 3, 4, 5], from: '07:00', to: '17:00', day: 10 }],
+      ['Work', 'Weekdays 8 to 6, 20 a day', { days: [1, 2, 3, 4, 5], from: '08:00', to: '18:00', day: 20 }],
+      ['Travel', 'Off after use, no new apps', { auto_off: true, lock: 3, new_apps: true }],
+    ];
+    const rule = () => (rules && rules.rules) || {};
+    const without = (keys) => Object.fromEntries(Object.entries(rule()).filter(([k]) => !keys.includes(k)));
+    const distance = (m) => (m < 1000 ? m + ' m' : m / 1000 + ' km');
+    const label = (text) => view.append(el('p', 'dev-title', text));
+
+    async function saveRules(next, msg, done) {
+      if (saving || !user) return;
+      const uid = user.id;
+      saving = true;
+      note(msg, '');
+      try {
+        if (!(await prints.gate())) return;
+        const { data, error } = await sb.rpc('card_rules_set', { p_rules: { ...next, tz: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+        if (!user || user.id !== uid) return;
+        if (error) return note(msg, error.message);
+        rules = data;
+        if (done) done();
+        else paint(true);
+      } finally {
+        saving = false;
+      }
+    }
+
+    function footer(section, collect) {
+      const actions = el('div', 'ask-actions');
+      const send = el('button', 'btn btn-primary', 'Save');
+      send.type = 'button';
+      const trash = el('button', 'ask-clear');
+      trash.type = 'button';
+      trash.setAttribute('aria-label', 'Clear these rules');
+      trash.title = 'Clear these rules';
+      trash.innerHTML = $('fingerDelete').innerHTML;
+      trash.disabled = !RULES[section].some((k) => k in rule());
+      actions.append(send, trash);
+      view.append(actions);
+      const msg = message();
+      send.addEventListener('click', () => {
+        const values = collect((text) => note(msg, text));
+        if (values) saveRules({ ...without(RULES[section]), ...values }, msg, () => history.back());
+      });
+      trash.addEventListener('click', () => { if (window.confirm('Clear these rules?')) saveRules(without(RULES[section]), msg, () => history.back()); });
+    }
+
+    function check(text, on, value) {
+      const b = row('row opt', text, value, () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')));
+      b.setAttribute('aria-pressed', String(!!on));
+      return b;
+    }
+    const checked = (pairs) => pairs.filter(([, b]) => b.getAttribute('aria-pressed') === 'true').map(([key]) => key);
+
+    function chips(options, selected, single) {
+      const box = el('div', 'chips');
+      const pairs = options.map(([key, text]) => {
+        const b = el('button', 'chip', text);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(selected.includes(key)));
+        b.addEventListener('click', () => {
+          if (single) pairs.forEach(([, other]) => other.setAttribute('aria-pressed', String(other === b)));
+          else b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+          box.dispatchEvent(new Event('change'));
+        });
+        box.append(b);
+        return [key, b];
+      });
+      view.append(box);
+      return { box, value: () => checked(pairs) };
+    }
+
+    function inputs(fields) {
+      const made = {};
+      view.append(group(fields.map(([key, text, type, value]) => {
+        const line = el('label', 'row opt rule');
+        const input = el('input');
+        input.type = type;
+        if (type === 'number') {
+          input.min = 1;
+          input.max = 1440;
+          input.inputMode = 'numeric';
+          input.placeholder = 'Off';
+        }
+        input.value = value === undefined ? '' : value;
+        line.append(el('span', null, text), input);
+        made[key] = input;
+        return line;
+      })));
+      return made;
+    }
+
+    function hub() {
+      head('Customize', 'Rules for how your Authcard works, checked on every approval.');
+      const r = rule();
+      view.append(el('p', 'set-msg', 'Used ' + ['today', 'week', 'month'].map((k, i) => {
+        const max = r[['day', 'week', 'month'][i]];
+        return rules[k] + (max ? ' of ' + max : '') + ['\u00a0today', ' this week', ' this month'][i];
+      }).join(' \u00b7 ')));
+      view.append(group([['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps'], ['privacy', 'Privacy'], ['security', 'Security']].map(([key, name]) => {
+        const on = RULES[key].some((k) => k in r);
+        return row('row', name, on ? 'On' : 'Off', () => open(key));
+      })));
+      label('Presets');
+      const msg = el('p', 'set-msg err');
+      msg.setAttribute('role', 'alert');
+      msg.hidden = true;
+      view.append(group(PRESETS.map(([name, about, preset]) => row('row opt', name, about, () => {
+        if (window.confirm('Apply ' + name + '? It replaces your limits, schedule, security and new app rules.')) {
+          saveRules({ ...without([...RULES.limits, ...RULES.schedule, ...RULES.security, 'new_apps']), ...preset }, msg);
+        }
+      }))), msg);
+      if (Object.keys(without(['tz'])).length) {
+        const b = el('button', 'link-btn', 'Remove all rules');
+        b.type = 'button';
+        b.addEventListener('click', () => { if (window.confirm('Remove all rules?')) saveRules({}, msg); });
+        view.append(b);
+      }
+    }
+
+    function limits() {
+      head('Limits', 'Leave a box empty for no limit.');
+      const r = rule();
+      const made = inputs([['day', 'Uses per day', 'number', r.day], ['week', 'Uses per week', 'number', r.week], ['month', 'Uses per month', 'number', r.month], ['app_day', 'Uses per app a day', 'number', r.app_day], ['gap', 'Minutes between uses', 'number', r.gap]]);
+      footer('limits', (fail) => {
+        const values = {};
+        for (const [key, input] of Object.entries(made)) {
+          if (!input.value && !input.validity.badInput) continue;
+          const n = Number(input.value);
+          if (!Number.isInteger(n) || n < 1 || n > 1440) return fail('Use whole numbers from 1 to 1440.');
+          values[key] = n;
+        }
+        return values;
+      });
+    }
+
+    function schedule() {
+      head('Schedule', 'Choose when your card works.');
+      const r = rule();
+      const days = chips(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d, i) => [i, d]), r.days || [0, 1, 2, 3, 4, 5, 6]);
+      const paused = r.pause && new Date(r.pause) > new Date() ? new Date(r.pause).toLocaleDateString('en-CA') : '';
+      const made = inputs([['from', 'From', 'time', r.from], ['to', 'Until', 'time', r.to], ['pause', 'Paused until', 'date', paused], ['expires', 'Last day of use', 'date', r.expires]]);
+      footer('schedule', (fail) => {
+        const picked = days.value();
+        if (!picked.length) return fail('Pick at least one day.');
+        const values = picked.length < 7 ? { days: picked } : {};
+        const from = made.from.value;
+        const to = made.to.value;
+        if (from && from === to) return fail('The start and end times must differ.');
+        if (from) values.from = from;
+        if (to) values.to = to;
+        if (made.pause.value) {
+          const until = new Date(made.pause.value + 'T00:00:00');
+          if (until <= new Date()) return fail('Pick a pause date after today.');
+          values.pause = until.toISOString();
+        }
+        if (made.expires.value) values.expires = made.expires.value;
+        return values;
+      });
+    }
+
+    function places() {
+      head('Places', 'Checked against where your phone was in the last 15 minutes. If that is unknown, the card is blocked.');
+      const list = rule().places || [];
+      const msg = el('p', 'set-msg err');
+      msg.setAttribute('role', 'alert');
+      msg.hidden = true;
+      if (list.length) view.append(group(list.map((p, i) => row('row opt', p.name, (p.mode === 'allow' ? 'Allowed' : 'Blocked') + ' \u00b7 ' + distance(p.radius), () => {
+        if (window.confirm('Remove ' + p.name + '?')) saveRules({ ...without(['places']), places: list.filter((_, n) => n !== i) }, msg);
+      }))));
+      view.append(msg);
+      if (list.length < 10) action('Add a place', () => open('place'));
+    }
+
+    function mapPicker(start, radius) {
+      const box = el('div', 'map found');
+      const tiles = el('div', 'map-tiles');
+      const ring = el('span', 'map-ring');
+      const credit = el('a', 'map-credit', '\u00a9 OpenStreetMap');
+      credit.href = 'https://www.openstreetmap.org/copyright';
+      credit.target = '_blank';
+      credit.rel = 'noopener noreferrer';
+      box.append(tiles, ring, el('span', 'map-dot'), credit);
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', 'Drag the map to put the pin on your place');
+      const cache = new Map();
+      const fingers = new Map();
+      let z = 15, x = 0, y = 0, spread = 0;
+      const latitude = () => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+      function draw() {
+        const n = 2 ** z;
+        const reach = (box.clientWidth || 440) / 512;
+        const shown = [];
+        for (let tx = Math.floor(x * n - reach); tx <= Math.floor(x * n + reach); tx++) {
+          for (let ty = Math.floor(y * n - reach); ty <= Math.floor(y * n + reach); ty++) {
+            if (ty < 0 || ty >= n) continue;
+            const key = z + '/' + tx + '/' + ty;
+            let img = cache.get(key);
+            if (!img) {
+              img = el('img');
+              img.alt = '';
+              img.draggable = false;
+              img.src = 'https://tile.openstreetmap.org/' + z + '/' + ((tx % n) + n) % n + '/' + ty + '.png';
+              img.onerror = () => { cache.delete(key); img.remove(); };
+              cache.set(key, img);
+            }
+            img.style.left = 'calc(50% + ' + Math.round((tx - x * n) * 256) + 'px)';
+            img.style.top = 'calc(50% + ' + Math.round((ty - y * n) * 256) + 'px)';
+            shown.push(img);
+          }
+        }
+        tiles.replaceChildren(...shown);
+        ring.style.width = 2 * radius() / (156543.03 * Math.cos(latitude() * Math.PI / 180) / n) + 'px';
+      }
+      const zoom = (by) => { z = Math.max(3, Math.min(18, z + by)); draw(); };
+      const apart = () => {
+        const [a, b] = [...fingers.values()];
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      box.addEventListener('pointerdown', (e) => {
+        if (e.target === credit) return;
+        box.setPointerCapture(e.pointerId);
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size === 2) spread = apart();
+      });
+      box.addEventListener('pointermove', (e) => {
+        const last = fingers.get(e.pointerId);
+        if (!last) return;
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (fingers.size === 1) {
+          const size = 256 * 2 ** z;
+          x -= (e.clientX - last.x) / size;
+          y = Math.max(0, Math.min(1, y - (e.clientY - last.y) / size));
+          draw();
+        } else if (fingers.size === 2 && spread) {
+          const ratio = apart() / spread;
+          if (ratio > 1.4 || ratio < 0.7) {
+            spread = apart();
+            zoom(ratio > 1 ? 1 : -1);
+          }
+        }
+      });
+      ['pointerup', 'pointercancel'].forEach((type) => box.addEventListener(type, (e) => { fingers.delete(e.pointerId); spread = 0; }));
+      return {
+        box,
+        draw,
+        zoom,
+        go(p) {
+          const rad = p.lat * Math.PI / 180;
+          x = (p.lon + 180) / 360;
+          y = (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2;
+          draw();
+        },
+        spot: () => ({ lat: Number(latitude().toFixed(6)), lon: Number((((x % 1) + 1) % 1 * 360 - 180).toFixed(6)) }),
+      };
+    }
+
+    function addPlace() {
+      head('Add a place', 'Drag the map so the pin sits on the spot.');
+      const name = el('input', 'in');
+      name.placeholder = 'Name, like Home';
+      name.setAttribute('aria-label', 'Place name');
+      name.maxLength = 30;
+      view.append(name);
+      const here = () => place.list().find((p) => p.own);
+      let size = 500;
+      const map = mapPicker(here(), () => size);
+      view.append(map.box);
+      const tools = el('div', 'chips');
+      [['\u2212', 'Zoom out', () => map.zoom(-1)], ['My location', 'Go to my location', () => { const p = here(); if (p) map.go(p); }], ['+', 'Zoom in', () => map.zoom(1)]].forEach(([text, about, run]) => {
+        const b = el('button', 'chip', text);
+        b.type = 'button';
+        b.setAttribute('aria-label', about);
+        b.addEventListener('click', run);
+        tools.append(b);
+      });
+      view.append(tools);
+      label('How far around it');
+      const radius = chips([200, 500, 1000, 5000].map((m) => [m, distance(m)]), [size], true);
+      radius.box.addEventListener('change', () => { size = radius.value()[0]; map.draw(); });
+      label('What happens there');
+      const mode = chips([['allow', 'Only works here'], ['block', 'Blocked here']], ['allow'], true);
+      const actions = el('div', 'ask-actions');
+      const send = el('button', 'btn btn-primary', 'Add place');
+      send.type = 'button';
+      actions.append(send);
+      view.append(actions);
+      const msg = message();
+      send.addEventListener('click', () => {
+        if (!name.value.trim()) return note(msg, 'Give this place a name.');
+        const added = { name: name.value.trim(), ...map.spot(), radius: size, mode: mode.value()[0] };
+        saveRules({ ...without(['places']), places: [...(rule().places || []), added] }, msg, () => history.back());
+      });
+      map.go(here() || { lat: 14.5995, lon: 120.9842 });
+    }
+
+    function apps() {
+      head('Apps', 'Choose which apps can use your card.');
+      if (!known) {
+        if (known === null) loadKnown();
+        view.append(el('p', 'set-msg', known === false ? 'Loading\u2026' : "Couldn't load your apps. Go back and try again."));
+        return;
+      }
+      const r = rule();
+      const fresh = check('Block new apps', r.new_apps);
+      view.append(group([fresh]));
+      const names = new Map(known);
+      (r.only || []).forEach((key) => { if (!names.has(key)) names.set(key, pretty(key)); });
+      label('Trusted apps only');
+      const pairs = [...names].map(([key, name]) => [key, check(name, (r.only || []).includes(key))]);
+      if (pairs.length) view.append(group(pairs.map(([, b]) => b)));
+      view.append(el('p', 'set-msg', pairs.length ? 'Check none to allow every app.' : 'Apps show up here after you use your card with them.'));
+      footer('apps', () => {
+        const values = {};
+        if (checked([['new', fresh]]).length) values.new_apps = true;
+        const only = checked(pairs);
+        if (only.length) values.only = only;
+        return values;
+      });
+    }
+
+    async function loadKnown() {
+      const uid = user.id;
+      known = false;
+      const { data, error } = await sb.rpc('my_providers');
+      if (!user || user.id !== uid) return;
+      known = error ? undefined : new Map(data.map((a) => [a.origin || a.app_name, a.app_name]));
+      paint(true);
+    }
+
+    function privacy() {
+      head('Privacy', 'Checked details are never shared, even when an app asks and you approve.');
+      const never = rule().never || [];
+      const pairs = Object.entries(SCOPE_NAMES).map(([key, name]) => [key, check(name[0].toUpperCase() + name.slice(1), never.includes(key))]);
+      view.append(group(pairs.map(([, b]) => b)));
+      footer('privacy', () => {
+        const picked = checked(pairs);
+        return picked.length ? { never: picked } : {};
+      });
+    }
+
+    function security(delegates) {
+      head('Security', 'Extra protection for your card.');
+      const r = rule();
+      const off = check('Turn card off after each use', r.auto_off);
+      view.append(group([off]));
+      label('Turn card off after this many denials in an hour');
+      const lock = chips([[0, 'Never'], [3, '3'], [5, '5'], [10, '10']], [r.lock || 0], true);
+      label('Let a delegate decide instead of blocking');
+      const pairs = [['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps']].map(([key, name]) => {
+        const b = check(name, (r.delegate || []).includes(key));
+        b.disabled = !delegates && !(r.delegate || []).includes(key);
+        return [key, b];
+      });
+      view.append(group(pairs.map(([, b]) => b)));
+      if (!delegates) view.append(el('p', 'set-msg', 'Add a delegate in Delegation to use this.'));
+      footer('security', () => {
+        const values = {};
+        if (checked([['off', off]]).length) values.auto_off = true;
+        const n = lock.value()[0];
+        if (n) values.lock = n;
+        const asked = checked(pairs);
+        if (asked.length) values.delegate = asked;
+        return values;
+      });
+    }
+
+    function customize() {
+      if (!rules) return head('Customize', rules === false ? "Couldn't load your rules. Go back and try again." : 'Loading\u2026');
+      if (page === 'custom') hub();
+      else if (page === 'limits') limits();
+      else if (page === 'schedule') schedule();
+      else if (page === 'places') places();
+      else if (page === 'place') addPlace();
+      else if (page === 'apps') apps();
+      else if (page === 'privacy') privacy();
+      else security(deleg.delegates.filter((d) => d.accepted).length);
+    }
+
     function paint(force) {
       if (!page) return;
       const delegates = page === 'recognizer' ? deleg.delegates.filter((d) => d.accepted) : [];
       const next = JSON.stringify([page, who, page === 'rotation' && rotation, page === 'recognizer' && [prints.known(), prints.secured(), busy, delegates],
-        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order]]);
+        page === 'delivery' && !!order, page === 'digital' && [cardId, rotation, theme()], page === 'physical' && [!!cardId, order],
+        page in RULES && [rules && rules.rules, rules === false, page === 'custom' && rules, page === 'security' && deleg.delegates.filter((d) => d.accepted).length]]);
       if (!force && next === sig) return;
       sig = next;
       seq++;
@@ -3236,7 +3633,8 @@
       } else if (page === 'tracking') {
         head('Tracking', 'Where your devices were last seen.');
         locate();
-      } else if (page === 'delivery') delivery();
+      } else if (page in RULES) customize();
+      else if (page === 'delivery') delivery();
       else if (page === 'digital') digital();
       else if (page === 'physical') physical();
       else recognizer(delegates);
@@ -3260,6 +3658,7 @@
     }
 
     $('deliveryBtn').addEventListener('click', () => open('delivery'));
+    $('customizeBtn').addEventListener('click', () => open('custom'));
     $('rotationBtn').addEventListener('click', () => open('rotation'));
     $('trackingBtn').addEventListener('click', () => open('tracking'));
     $('recognizerBtn').addEventListener('click', () => {
@@ -3276,6 +3675,9 @@
         busy = false;
         order = undefined;
         sending = false;
+        rules = null;
+        known = null;
+        saving = false;
         paintValue();
         show(null);
       },

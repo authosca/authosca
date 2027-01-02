@@ -630,6 +630,14 @@ div.row { cursor: default; }
 .flip svg { display: block; width: 100%; height: auto; }
 @media (prefers-reduced-motion: reduce) { .flip > span { transition: none; } }
 #cardView .in + .in { margin-top: 10px; }
+#cardView .grp { margin-bottom: 16px; }
+#cardView .set-msg:has(+ .grp) { margin-bottom: 12px; }
+#cardView .chips { justify-content: center; margin-bottom: 16px; }
+#cardView > .in, #cardView > .map { margin-bottom: 12px; }
+#cardView .dev-title { text-align: center; }
+.rule input { flex: 0 1 10em; min-width: 0; border: 0; background: none; color: var(--muted); font: inherit; text-align: right; -moz-appearance: textfield; }
+.rule input::-webkit-inner-spin-button { display: none; }
+.map-ring { position: absolute; left: 50%; top: 50%; aspect-ratio: 1; translate: -50% -50%; border: 2px solid #2563eb; border-radius: 50%; background: rgba(37, 99, 235, 0.14); pointer-events: none; }
 .map { position: relative; aspect-ratio: 1; overflow: hidden; contain: content; border-radius: 34px; background: var(--surface); }
 .map-tiles { position: absolute; inset: 0; }
 .map-layer { position: absolute; inset: 0; }
