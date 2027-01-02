@@ -3539,21 +3539,20 @@
     }
 
     function apps() {
-      head('Apps', 'Choose which apps can use your card.');
+      const r = rule();
+      const listed = known && (known.size || (r.only || []).length);
+      head('Apps', 'Choose which apps can use your card.' + (known ? (listed ? ' Check apps to trust only those, or none to allow all.' : ' Apps you use it with will appear here to trust.') : ''));
       if (!known) {
         if (known === null) loadKnown();
         view.append(el('p', 'set-msg', known === false ? 'Loading\u2026' : "Couldn't load your apps. Go back and try again."));
         return;
       }
-      const r = rule();
       const fresh = check('Block new apps', r.new_apps);
       view.append(group([fresh]));
       const names = new Map(known);
       (r.only || []).forEach((key) => { if (!names.has(key)) names.set(key, pretty(key)); });
-      label('Trusted apps only');
       const pairs = [...names].map(([key, name]) => [key, check(name, (r.only || []).includes(key))]);
       if (pairs.length) view.append(group(pairs.map(([, b]) => b)));
-      view.append(el('p', 'set-msg', pairs.length ? 'Check none to allow every app.' : 'Apps show up here after you use your card with them.'));
       footer('apps', () => {
         const values = {};
         if (checked([['new', fresh]]).length) values.new_apps = true;
@@ -3584,20 +3583,17 @@
     }
 
     function security(delegates) {
-      head('Security', 'Extra protection for your card.');
+      head('Security', 'Pick how many denials in an hour turn your card off. ' + (delegates ? 'Checked rules ask a delegate instead of blocking.' : 'Add a delegate in Delegation to let them decide the rules below.'));
       const r = rule();
       const off = check('Turn card off after each use', r.auto_off);
       view.append(group([off]));
-      label('Turn card off after this many denials in an hour');
       const lock = chips([[0, 'Never'], [3, '3'], [5, '5'], [10, '10']], [r.lock || 0], true);
-      label('Let a delegate decide instead of blocking');
       const pairs = [['limits', 'Limits'], ['schedule', 'Schedule'], ['places', 'Places'], ['apps', 'Apps']].map(([key, name]) => {
         const b = check(name, (r.delegate || []).includes(key));
         b.disabled = !delegates && !(r.delegate || []).includes(key);
         return [key, b];
       });
       view.append(group(pairs.map(([, b]) => b)));
-      if (!delegates) view.append(el('p', 'set-msg', 'Add a delegate in Delegation to use this.'));
       footer('security', () => {
         const values = {};
         if (checked([['off', off]]).length) values.auto_off = true;
